@@ -3,3 +3,10 @@ bench/models/
 bench/out/
 __pycache__/
 *.pyc
+models/
+bin/
+obj/
+*.user
+.vs/
+publish/
+out/
