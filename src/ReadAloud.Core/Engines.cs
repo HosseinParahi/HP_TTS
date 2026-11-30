@@ -13,6 +13,8 @@ public interface ITtsEngine : IDisposable
     int SampleRate { get; }
     /// <summary>Synthesize one sentence (already split by <see cref="TextSplitter"/>).</summary>
     float[] Synthesize(string sentence);
+    /// <summary>Speech rate, 0.5 (slow) to 2.0 (fast).</summary>
+    float Speed { get; set; }
 }
 
 internal static class Ort
@@ -36,26 +38,42 @@ public sealed class KokoroEngine : ITtsEngine
     private readonly InferenceSession _session;
     private readonly Espeak _espeak;
     private readonly Dictionary<string, int> _vocab;
-    private readonly float[] _voice; // [rows, 256]
-    private readonly int _voiceRows;
+    private readonly Dictionary<string, Npz.Array> _voices;
+    private float[] _voice; // [rows, 256]
+    private int _voiceRows;
     private readonly string _tokensInput;
     public float Speed { get; set; } = 1.0f;
     public float SentencePause { get; set; } = 0.25f;
-    public string Name { get; }
+    public float ClausePause { get; set; } = 0.1f;
+    public string Name { get; private set; }
     public int SampleRate => 24000;
+    public IReadOnlyList<string> Voices => _voices.Keys.OrderBy(k => k).ToList();
+    public string Voice { get; private set; }
 
     public KokoroEngine(string modelPath, string voicesPath, string espeakDir, string voice = "af_heart")
     {
         _espeak = new Espeak(espeakDir, "en-us");
         _vocab = LoadVocab();
-        var voices = Npz.Load(voicesPath);
-        if (!voices.TryGetValue(voice, out var arr))
-            throw new ArgumentException($"Voice '{voice}' not in {voicesPath}");
-        _voice = arr.Data;
-        _voiceRows = arr.Shape[0];
+        _voices = Npz.Load(voicesPath);
+        _voice = Array.Empty<float>();
+        Voice = Name = "";
+        SetVoice(voice);
         _session = Ort.CreateCpuSession(modelPath);
         _tokensInput = _session.InputMetadata.ContainsKey("input_ids") ? "input_ids" : "tokens";
-        Name = $"Kokoro ({voice})";
+    }
+
+    /// <summary>Switch voice style without reloading the model.</summary>
+    public void SetVoice(string voice)
+    {
+        if (!_voices.TryGetValue(voice, out var arr))
+            throw new ArgumentException($"Voice '{voice}' not found");
+        lock (this)
+        {
+            _voice = arr.Data;
+            _voiceRows = arr.Shape[0];
+            Voice = voice;
+            Name = $"Kokoro ({voice})";
+        }
     }
 
     public static Dictionary<string, int> LoadVocab()
@@ -96,8 +114,9 @@ public sealed class KokoroEngine : ITtsEngine
             float[] audio = Infer(tokens);
             output.AddRange(AudioUtil.Trim(audio));
         }
-        if (output.Count > 0 && SentencePause > 0)
-            output.AddRange(new float[(int)(SentencePause * SampleRate)]);
+        float pause = TextSplitter.EndsSentence(sentence) ? SentencePause : ClausePause;
+        if (output.Count > 0 && pause > 0)
+            output.AddRange(new float[(int)(pause * SampleRate)]);
         return output.ToArray();
     }
 
@@ -148,6 +167,9 @@ public sealed class PiperEngine : ITtsEngine
     public string Name { get; }
     public int SampleRate { get; }
     public float SentencePause { get; set; } = 0.2f;
+    public float ClausePause { get; set; } = 0.08f;
+    /// <summary>Maps to Piper's length_scale (1/speed).</summary>
+    public float Speed { get; set; } = 1.0f;
 
     public PiperEngine(string modelPath, string espeakDir)
     {
@@ -190,14 +212,17 @@ public sealed class PiperEngine : ITtsEngine
         {
             NamedOnnxValue.CreateFromTensor("input", new DenseTensor<long>(ids, new[] { 1, ids.Length })),
             NamedOnnxValue.CreateFromTensor("input_lengths", new DenseTensor<long>(new long[] { ids.Length }, new[] { 1 })),
-            NamedOnnxValue.CreateFromTensor("scales", new DenseTensor<float>(_scales, new[] { 3 })),
+            NamedOnnxValue.CreateFromTensor("scales", new DenseTensor<float>(
+                new[] { _scales[0], _scales[1] / Math.Clamp(Speed, 0.5f, 2.0f), _scales[2] }, new[] { 3 })),
         };
         if (_multiSpeaker)
             inputs.Add(NamedOnnxValue.CreateFromTensor("sid", new DenseTensor<long>(new long[] { 0 }, new[] { 1 })));
         using var results = _session.Run(inputs);
         var audio = results.First().AsEnumerable<float>();
-        return audio.Concat(new float[(int)(SentencePause * SampleRate)]).ToArray();
+        float pause = TextSplitter.EndsSentence(sentence) ? SentencePause : ClausePause;
+        return audio.Concat(new float[(int)(pause * SampleRate)]).ToArray();
     }
 
     public void Dispose() => _session.Dispose();
 }
+

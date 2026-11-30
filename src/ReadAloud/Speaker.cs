@@ -41,7 +41,7 @@ public sealed class Speaker : IDisposable
     public void Speak(string text)
     {
         Stop();
-        var sentences = TextSplitter.Sentences(text);
+        var sentences = TextSplitter.ForStreaming(text);
         if (sentences.Count == 0) return;
 
         var cts = new CancellationTokenSource();

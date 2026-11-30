@@ -78,11 +78,31 @@ next to the exe.
 
 A tray icon appears. To use it, select text anywhere and press **Ctrl+Alt+R**. Press it again to stop.
 
-The tray menu has **Stop**, **Voice** (Kokoro or Piper) and **Exit**.
+The tray menu has **Stop**, **Voice** (Kokoro or Piper), **Settings…** and **Exit**. Double-clicking
+the tray icon also opens Settings.
 
-- **Settings:** `%APPDATA%\ReadAloud\settings.json`, for example
-  `{ "Hotkey": "Ctrl+Alt+R", "Voice": "kokoro" }`. Restart the app after editing it. If the hotkey is
-  already taken by another app, a tray balloon says so.
+### Settings window
+
+Changes apply as soon as you click Save, with no restart.
+
+- **Hotkey:** click the box and press the new combination. The window checks it as you go and shows
+  the result under the box:
+  - ⛔ **Can't save:** the combination has no modifier, or only Shift. Also blocked: a combination
+    another app already holds. To find out, the window tries `RegisterHotKey` live.
+  - ⚠ **Can save, with a warning:** a well-known Windows shortcut (Win+E, Alt+Tab, Ctrl+Shift+Esc and
+    others), a common app shortcut (Ctrl+C/V/X/Z/A/S/B/I/U, browser and Office Ctrl+Shift combinations
+    and others), or an overlap with a PowerToys Keyboard Manager remap. The remaps come from the
+    active profile in `%LOCALAPPDATA%\Microsoft\PowerToys\Keyboard Manager`.
+  - On Save, the new hotkey is registered *before* the old one is released. If registration fails,
+    the old hotkey keeps working.
+- **Voice:** Kokoro (with a list of all the Kokoro voices) or Piper.
+- **Speed:** 0.5× to 2.0×.
+- **Start ReadAloud when I sign in to Windows:** adds or removes a `ReadAloud` value under
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. No admin needed.
+
+Settings are saved to `%APPDATA%\ReadAloud\settings.json`, for example
+`{ "Hotkey": "Ctrl+Alt+R", "Voice": "kokoro", "KokoroVoice": "af_heart", "Speed": 1.0 }`.
+`ReadAloud.exe --settings` starts the app with the Settings window open.
 - **Log:** `%APPDATA%\ReadAloud\readaloud.log` records the capture method, the time to first audio
   and any errors.
 - **Dev build:** a framework-dependent build needs the .NET 8 Desktop runtime. With a per-user SDK,
@@ -95,17 +115,22 @@ The tray menu has **Stop**, **Voice** (Kokoro or Piper) and **Exit**.
    That runs on an MTA thread with a 1.5 s timeout. If it finds nothing, it falls back to the
    clipboard: save the clipboard, wait for the hotkey's modifiers to be released, send Ctrl+C, read
    the text, then restore the clipboard.
-3. **Speech:** the text is split into sentences. Sentence N+1 is synthesized while sentence N plays,
-   with 2 sentences buffered ahead. Playback goes through NAudio `WaveOutEvent`.
+3. **Speech:** the text is split into sentences. If the first sentence is long (more than 60
+   characters), it's also cut at its first comma, semicolon, colon or dash, so the first audio is ready
+   sooner. On a 105-character first sentence with Kokoro, that cut the time to first audio from about
+   1.4 s to about 0.84 s. Sentence N+1 is synthesized while sentence N plays, with 2 sentences buffered
+   ahead. Playback goes through NAudio `WaveOutEvent`.
 
 ## Tests
 
 | Command | What it checks |
 |---|---|
+| `dotnet test tests\ReadAloud.Tests -c Release` | Unit tests (55): parsing hotkeys, the conflict rules, reading PowerToys config, the live hotkey swap (including a failed swap keeping the old hotkey), the Settings window's inline messages, splitting text for streaming, settings save/load, and the HKCU Run entry |
 | `ReadAloud.exe --parity tests\parity\kokoro_reference.json` | The C# espeak/Kokoro tokenizer gives the same tokens as Python `kokoro-onnx` (reference made by `tests\parity\make_reference.py`) |
 | `ReadAloud.exe --selftest [--voice kokoro\|piper] [--out x.wav]` | Synthesizes a fixed 3-sentence text to a WAV and reports load time, time to first audio, total time and real-time factor. Fails if the first audio takes 2 s or more or the audio is empty |
 | `ReadAloud.exe --play-test [--voice ...]` | Plays the same text through the speakers using the streaming player |
 | `ReadAloud.exe --capture-test` | Opens Notepad, pastes text, selects all, and checks UIA capture, clipboard capture and clipboard restore |
+| `.\scripts\e2e-settings-test.ps1` | Settings window in the real app, driven through UI Automation: records hotkeys and checks the inline messages (no modifier, Ctrl+C, a combination held by another app, a free combination), changes speed and voice, saves, then checks that the old hotkey was released and the new hotkey reads Notepad text right away |
 | `.\scripts\e2e-hotkey-test.ps1` | Full app: starts the tray app, selects text in Notepad, presses Ctrl+Alt+R, checks that capture and speech started, presses it again and checks that speech stopped |
 
 The tests that use Notepad drive the real desktop, so don't touch the keyboard while they run.

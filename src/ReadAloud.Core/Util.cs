@@ -23,6 +23,12 @@ public static class Npz
         return result;
     }
 
+    public static List<string> ListNames(string path)
+    {
+        using var zip = ZipFile.OpenRead(path);
+        return zip.Entries.Select(e => Path.GetFileNameWithoutExtension(e.FullName)).OrderBy(n => n).ToList();
+    }
+
     public static Array ParseNpy(byte[] b)
     {
         if (b[0] != 0x93 || Encoding.ASCII.GetString(b, 1, 5) != "NUMPY") throw new InvalidDataException("not .npy");
@@ -129,6 +135,32 @@ public static class TextSplitter
         return result;
     }
 
+    /// <summary>True when the text ends a sentence (so a full sentence pause follows), not a clause.</summary>
+    public static bool EndsSentence(string s)
+    {
+        string t = s.TrimEnd().TrimEnd('"', '\'', '”', '’', ')', ']');
+        return t.Length == 0 || t[^1] is '.' or '!' or '?' or '…' || char.IsLetterOrDigit(t[^1]);
+    }
+
+    /// <summary>
+    /// Sentences, with a long first sentence cut at its first clause break (comma, semicolon,
+    /// colon, dash) so the first audio is ready sooner. Later sentences are left whole for prosody.
+    /// </summary>
+    public static List<string> ForStreaming(string text, int firstMaxChars = 60, int minClauseChars = 15)
+    {
+        var list = Sentences(text);
+        if (list.Count == 0 || list[0].Length <= firstMaxChars) return list;
+        string first = list[0];
+        var m = Regex.Match(first[minClauseChars..], @"[,;:—–]\s|\s[-—–]\s");
+        if (!m.Success) return list;
+        int cut = minClauseChars + m.Index + m.Length;
+        string head = first[..cut].Trim(), tail = first[cut..].Trim();
+        if (tail.Length < minClauseChars) return list;
+        list[0] = head;
+        list.Insert(1, tail);
+        return list;
+    }
+
     private static IEnumerable<string> SplitLong(string s, int max)
     {
         while (s.Length > max)
@@ -166,14 +198,16 @@ public static class ModelLocator
             "models folder not found. Run scripts\\fetch-models.ps1, or set READALOUD_MODELS.");
     }
 
-    public static ITtsEngine CreateEngine(string voice, string? modelsDir = null)
+    public static ITtsEngine CreateEngine(string voice, string? modelsDir = null, string kokoroVoice = "af_heart", float speed = 1.0f)
     {
         modelsDir ??= FindModelsDir();
         string espeak = Path.Combine(modelsDir, EspeakDir);
-        return voice.ToLowerInvariant() switch
+        ITtsEngine engine = voice.ToLowerInvariant() switch
         {
             "piper" => new PiperEngine(Path.Combine(modelsDir, PiperModel), espeak),
-            _ => new KokoroEngine(Path.Combine(modelsDir, KokoroModel), Path.Combine(modelsDir, KokoroVoices), espeak),
+            _ => new KokoroEngine(Path.Combine(modelsDir, KokoroModel), Path.Combine(modelsDir, KokoroVoices), espeak, kokoroVoice),
         };
+        engine.Speed = Math.Clamp(speed, 0.5f, 2.0f);
+        return engine;
     }
 }

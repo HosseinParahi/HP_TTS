@@ -5,13 +5,15 @@ namespace ReadAloud;
 
 public sealed class TrayApp : WinForms.ApplicationContext
 {
-    private readonly Settings _settings;
+    private Settings _settings;
     private readonly WinForms.NotifyIcon _tray;
     private readonly GlobalHotkey _hotkey;
     private readonly WinForms.ToolStripMenuItem _kokoroItem, _piperItem, _stopItem;
     private readonly SynchronizationContext _ui;
     private Speaker? _speaker;
+    private SettingsForm? _settingsForm;
     private bool _busy;
+    private int _loadGeneration;
 
     public TrayApp()
     {
@@ -19,12 +21,13 @@ public sealed class TrayApp : WinForms.ApplicationContext
         _settings = Settings.Load();
 
         _stopItem = new WinForms.ToolStripMenuItem("Stop", null, (_, _) => _speaker?.Stop()) { Enabled = false };
-        _kokoroItem = new WinForms.ToolStripMenuItem("Kokoro (af_heart)", null, (_, _) => SwitchVoice("kokoro"));
-        _piperItem = new WinForms.ToolStripMenuItem("Piper (lessac, fast)", null, (_, _) => SwitchVoice("piper"));
+        _kokoroItem = new WinForms.ToolStripMenuItem("Kokoro", null, (_, _) => ApplyVoice("kokoro", _settings.KokoroVoice, _settings.Speed));
+        _piperItem = new WinForms.ToolStripMenuItem("Piper (fast)", null, (_, _) => ApplyVoice("piper", _settings.KokoroVoice, _settings.Speed));
         var voiceMenu = new WinForms.ToolStripMenuItem("Voice", null, _kokoroItem, _piperItem);
         var menu = new WinForms.ContextMenuStrip();
         menu.Items.Add(_stopItem);
         menu.Items.Add(voiceMenu);
+        menu.Items.Add(new WinForms.ToolStripMenuItem("Settings…", null, (_, _) => ShowSettings()));
         menu.Items.Add(new WinForms.ToolStripSeparator());
         menu.Items.Add(new WinForms.ToolStripMenuItem("Exit", null, (_, _) => ExitThread()));
 
@@ -35,18 +38,81 @@ public sealed class TrayApp : WinForms.ApplicationContext
             ContextMenuStrip = menu,
             Visible = true,
         };
+        _tray.DoubleClick += (_, _) => ShowSettings();
 
         _hotkey = new GlobalHotkey();
         _hotkey.Pressed += OnHotkey;
         bool registered = _hotkey.Register(_settings.Hotkey, out string err);
         Log(registered ? $"hotkey {_settings.Hotkey} registered" : $"hotkey failed: {err}");
         if (!registered)
-            Balloon("Hotkey unavailable", $"{err}. Edit {Settings.FilePath} to choose another.", WinForms.ToolTipIcon.Warning);
+            Balloon("Hotkey unavailable", $"{err} Open Settings… from the tray menu to choose another.", WinForms.ToolTipIcon.Warning);
 
-        SwitchVoice(_settings.Voice, initial: true);
+        ApplyVoice(_settings.Voice, _settings.KokoroVoice, _settings.Speed, initial: true);
     }
 
-    private void SwitchVoice(string voice, bool initial = false)
+    public void OpenSettingsOnStart() =>
+        WinForms.Application.Idle += OpenOnce;
+
+    private void OpenOnce(object? sender, EventArgs e)
+    {
+        WinForms.Application.Idle -= OpenOnce;
+        ShowSettings();
+    }
+
+    private void ShowSettings()
+    {
+        if (_settingsForm is { IsDisposed: false }) { _settingsForm.Activate(); return; }
+        List<string> voices;
+        try { voices = Npz.ListNames(Path.Combine(ModelLocator.FindModelsDir(), ModelLocator.KokoroVoices)); }
+        catch { voices = new() { _settings.KokoroVoice }; }
+
+        _settingsForm = new SettingsForm(_settings, _hotkey.Current, voices, Startup.IsEnabled())
+        {
+            RecordingChanged = recording =>
+            {
+                // don't let the live hotkey fire (and get swallowed) while the user records a new one
+                if (recording) _hotkey.Suspend(); else _hotkey.Resume();
+            },
+            Apply = ApplySettings,
+        };
+        _settingsForm.Show();
+        _settingsForm.Activate();
+    }
+
+    /// <summary>Applies edited settings immediately. Returns an error message, or null on success.</summary>
+    private string? ApplySettings(Settings s, bool startWithWindows)
+    {
+        if (!Hotkey.TryParse(s.Hotkey, out var hk)) return $"Can't parse hotkey '{s.Hotkey}'.";
+        _hotkey.Resume(); // make sure the old hotkey is live again, so a failed swap keeps it
+        if (!_hotkey.TrySwap(hk, out string err))
+        {
+            Log($"hotkey swap to {hk} failed: {err}");
+            return err;
+        }
+        Log($"hotkey {hk} registered");
+
+        try { Startup.Set(startWithWindows); }
+        catch (Exception ex) { Log("startup registration failed: " + ex.Message); }
+
+        bool reload = s.Voice != _settings.Voice || _speaker == null;
+        _settings = s;
+        _settings.Save();
+        if (reload) ApplyVoice(s.Voice, s.KokoroVoice, s.Speed);
+        else if (_speaker != null)
+        {
+            var engine = _speaker.Engine;
+            lock (engine)
+            {
+                engine.Speed = s.Speed;
+                if (engine is KokoroEngine k && k.Voice != s.KokoroVoice) k.SetVoice(s.KokoroVoice);
+            }
+            UpdateTrayText();
+        }
+        Log($"settings applied: hotkey={s.Hotkey} voice={s.Voice}/{s.KokoroVoice} speed={s.Speed:0.00} startup={startWithWindows}");
+        return null;
+    }
+
+    private void ApplyVoice(string voice, string kokoroVoice, float speed, bool initial = false)
     {
         voice = voice.Equals("piper", StringComparison.OrdinalIgnoreCase) ? "piper" : "kokoro";
         _kokoroItem.Checked = voice == "kokoro";
@@ -54,14 +120,16 @@ public sealed class TrayApp : WinForms.ApplicationContext
         _settings.Voice = voice;
         _settings.Save();
         _tray.Text = "ReadAloud: loading voice…";
+        int gen = ++_loadGeneration;
         Task.Run(() =>
         {
             try
             {
-                var engine = ModelLocator.CreateEngine(voice);
+                var engine = ModelLocator.CreateEngine(voice, kokoroVoice: kokoroVoice, speed: speed);
                 engine.Synthesize("Ready."); // warm up the session so the first hotkey press is fast
                 _ui.Post(_ =>
                 {
+                    if (gen != _loadGeneration) { engine.Dispose(); return; } // a newer switch won
                     if (_speaker == null)
                     {
                         _speaker = new Speaker(engine);
@@ -74,11 +142,12 @@ public sealed class TrayApp : WinForms.ApplicationContext
                         _speaker.Failed += ex => _ui.Post(_ =>
                         {
                             _stopItem.Enabled = false;
+                            Log("speech failed: " + ex);
                             Balloon("Speech failed", ex.Message, WinForms.ToolTipIcon.Error);
                         }, null);
                     }
                     else _speaker.SetEngine(engine);
-                    _tray.Text = $"ReadAloud: {engine.Name} – {_settings.Hotkey}";
+                    UpdateTrayText();
                     Log($"voice ready: {engine.Name}");
                     if (!initial) Balloon("Voice changed", engine.Name, WinForms.ToolTipIcon.Info);
                 }, null);
@@ -93,6 +162,12 @@ public sealed class TrayApp : WinForms.ApplicationContext
                 }, null);
             }
         });
+    }
+
+    private void UpdateTrayText()
+    {
+        string text = $"ReadAloud: {_speaker?.Engine.Name} – {_settings.Hotkey}";
+        _tray.Text = text.Length > 127 ? text[..127] : text;
     }
 
     private void OnHotkey()
@@ -131,6 +206,7 @@ public sealed class TrayApp : WinForms.ApplicationContext
 
     protected override void ExitThreadCore()
     {
+        _settingsForm?.Close();
         _hotkey.Dispose();
         _speaker?.Dispose();
         _tray.Visible = false;
@@ -138,4 +214,3 @@ public sealed class TrayApp : WinForms.ApplicationContext
         base.ExitThreadCore();
     }
 }
-

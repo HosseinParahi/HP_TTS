@@ -16,7 +16,8 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
-        if (args.Length > 0)
+        bool showSettings = args.Length == 1 && args[0] == "--settings";
+        if (args.Length > 0 && !showSettings)
         {
             AttachConsole(-1);
             try
@@ -43,7 +44,9 @@ internal static class Program
         WinForms.Application.SetHighDpiMode(WinForms.HighDpiMode.PerMonitorV2);
         WinForms.Application.EnableVisualStyles();
         WinForms.Application.SetCompatibleTextRenderingDefault(false);
-        WinForms.Application.Run(new TrayApp());
+        var app = new TrayApp();
+        if (showSettings) app.OpenSettingsOnStart();
+        WinForms.Application.Run(app);
         return 0;
     }
 
@@ -51,6 +54,7 @@ internal static class Program
     {
         Console.WriteLine("""
             ReadAloud                       run the tray app (hotkey from settings, default Ctrl+Alt+R)
+            ReadAloud --settings            run the tray app and open the Settings window
             ReadAloud --selftest [--voice kokoro|piper] [--out file.wav] [--text "..."]
                                             synthesize a fixed text to WAV, report time to first audio
             ReadAloud --play-test [--voice kokoro|piper]   speak the self-test text through the speakers
@@ -81,7 +85,7 @@ internal static class Program
         double warm = sw.Elapsed.TotalSeconds;
 
         // Same pipeline as the app: sentences, first sentence = time to first audio.
-        var sentences = TextSplitter.Sentences(text);
+        var sentences = args.Contains("--no-fast-start") ? TextSplitter.Sentences(text) : TextSplitter.ForStreaming(text);
         var all = new List<float>();
         double ttfa = 0;
         sw.Restart();
