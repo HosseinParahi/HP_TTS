@@ -29,6 +29,7 @@ internal static class Program
                     "--parity" => Parity(args),
                     "--capture-test" => CaptureTest(),
                     "--speak" => SpeakOnce(args),
+                    "--write-icon" => WriteIcon(args),
                     _ => Usage(),
                 };
             }
@@ -47,6 +48,14 @@ internal static class Program
         var app = new TrayApp();
         if (showSettings) app.OpenSettingsOnStart();
         WinForms.Application.Run(app);
+        return 0;
+    }
+
+    private static int WriteIcon(string[] args)
+    {
+        string path = args.Length > 1 ? args[1] : "ReadAloud.ico";
+        TrayIcons.WriteIco(path);
+        Console.WriteLine("wrote " + path);
         return 0;
     }
 

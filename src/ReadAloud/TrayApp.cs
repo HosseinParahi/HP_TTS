@@ -14,13 +14,16 @@ public sealed class TrayApp : WinForms.ApplicationContext
     private SettingsForm? _settingsForm;
     private bool _busy;
     private int _loadGeneration;
+    private bool _firstRun;
+    private string? _loadError;
 
     public TrayApp()
     {
         _ui = SynchronizationContext.Current ?? new WinForms.WindowsFormsSynchronizationContext();
+        _firstRun = !File.Exists(Settings.FilePath);
         _settings = Settings.Load();
 
-        _stopItem = new WinForms.ToolStripMenuItem("Stop", null, (_, _) => _speaker?.Stop()) { Enabled = false };
+        _stopItem = new WinForms.ToolStripMenuItem("Stop", null, (_, _) => { _speaker?.Stop(); SetSpeaking(false); }) { Enabled = false };
         _kokoroItem = new WinForms.ToolStripMenuItem("Kokoro", null, (_, _) => ApplyVoice("kokoro", _settings.KokoroVoice, _settings.Speed));
         _piperItem = new WinForms.ToolStripMenuItem("Piper (fast)", null, (_, _) => ApplyVoice("piper", _settings.KokoroVoice, _settings.Speed));
         var voiceMenu = new WinForms.ToolStripMenuItem("Voice", null, _kokoroItem, _piperItem);
@@ -29,11 +32,13 @@ public sealed class TrayApp : WinForms.ApplicationContext
         menu.Items.Add(voiceMenu);
         menu.Items.Add(new WinForms.ToolStripMenuItem("Settings…", null, (_, _) => ShowSettings()));
         menu.Items.Add(new WinForms.ToolStripSeparator());
+        menu.Items.Add(new WinForms.ToolStripMenuItem("About ReadAloud…", null, (_, _) => ShowAbout()));
+        menu.Items.Add(new WinForms.ToolStripMenuItem("Open log", null, (_, _) => OpenLog()));
         menu.Items.Add(new WinForms.ToolStripMenuItem("Exit", null, (_, _) => ExitThread()));
 
         _tray = new WinForms.NotifyIcon
         {
-            Icon = System.Drawing.SystemIcons.Information,
+            Icon = TrayIcons.Get(TrayIcons.State.Loading),
             Text = "ReadAloud: loading voice…",
             ContextMenuStrip = menu,
             Visible = true,
@@ -136,44 +141,109 @@ public sealed class TrayApp : WinForms.ApplicationContext
                         _speaker.Started += () =>
                         {
                             Log($"audio started, time to first audio {_speaker.LastTimeToFirstAudio:F3}s");
-                            _ui.Post(_ => _stopItem.Enabled = true, null);
+                            _ui.Post(_ => SetSpeaking(true), null);
                         };
-                        _speaker.Finished += () => { Log("finished"); _ui.Post(_ => _stopItem.Enabled = false, null); };
+                        _speaker.Finished += () => { Log("finished"); _ui.Post(_ => SetSpeaking(false), null); };
                         _speaker.Failed += ex => _ui.Post(_ =>
                         {
-                            _stopItem.Enabled = false;
+                            SetSpeaking(false);
                             Log("speech failed: " + ex);
                             Balloon("Speech failed", ex.Message, WinForms.ToolTipIcon.Error);
                         }, null);
                     }
                     else _speaker.SetEngine(engine);
-                    UpdateTrayText();
-                    Log($"voice ready: {engine.Name}");
+                    _loadError = null;
+                    SetSpeaking(false);
+                    Log($"voice ready: {engine.Name} (app: {AppContext.BaseDirectory}, models: {ModelLocator.FindModelsDir()})");
                     if (!initial) Balloon("Voice changed", engine.Name, WinForms.ToolTipIcon.Info);
+                    else if (_firstRun)
+                    {
+                        Log("first run: showing hotkey tip");
+                        Balloon("ReadAloud is ready",
+                            $"Select text in any app and press {_settings.Hotkey} to hear it. Press it again to stop. " +
+                            "Right-click this icon for voices and settings.", WinForms.ToolTipIcon.Info);
+                    }
                 }, null);
             }
             catch (Exception ex)
             {
                 _ui.Post(_ =>
                 {
-                    _tray.Text = "ReadAloud: voice failed to load";
                     Log("voice load failed: " + ex);
-                    Balloon("Couldn't load voice", ex.Message, WinForms.ToolTipIcon.Error);
+                    bool missing = ex is DirectoryNotFoundException or FileNotFoundException;
+                    _loadError = missing ? "Voice models are missing." : "The voice failed to load.";
+                    _tray.Icon = TrayIcons.Get(TrayIcons.State.Error);
+                    _tray.Text = "ReadAloud: " + _loadError;
+                    if (missing && !ModelsMissingDialogSuppressed)
+                        WinForms.MessageBox.Show(ModelsMissingMessage(ex),
+                            "ReadAloud: voice models missing", WinForms.MessageBoxButtons.OK, WinForms.MessageBoxIcon.Error);
+                    else
+                        Balloon(missing ? "Voice models missing" : "Couldn't load voice", ex.Message, WinForms.ToolTipIcon.Error);
                 }, null);
             }
         });
     }
 
-    private void UpdateTrayText()
+    private void UpdateTrayText() => SetSpeaking(_speaker?.IsSpeaking == true);
+
+    /// <summary>Set READALOUD_NO_DIALOGS=1 to get a balloon instead of a dialog (used by tests).</summary>
+    private static bool ModelsMissingDialogSuppressed => Environment.GetEnvironmentVariable("READALOUD_NO_DIALOGS") == "1";
+
+    public static string ModelsMissingMessage(Exception ex) =>
+        "ReadAloud can't find its voice models, so it can't speak yet.\n\n" +
+        "It looks for a \"models\" folder next to the app:\n" + Path.Combine(AppContext.BaseDirectory, "models") + "\n\n" +
+        "Fix: run the ReadAloud installer again (it includes the models), or from the source folder run " +
+        "scripts\\fetch-models.ps1.\n\nDetails: " + ex.Message;
+
+    /// <summary>Tray icon + tooltip for the idle / speaking state.</summary>
+    private void SetSpeaking(bool speaking)
     {
-        string text = $"ReadAloud: {_speaker?.Engine.Name} – {_settings.Hotkey}";
+        _stopItem.Enabled = speaking;
+        if (_loadError != null) return;
+        _tray.Icon = TrayIcons.Get(speaking ? TrayIcons.State.Speaking : TrayIcons.State.Idle);
+        string text = speaking
+            ? $"ReadAloud: speaking… ({_settings.Hotkey} to stop)"
+            : $"ReadAloud: {_speaker?.Engine.Name} – select text, press {_settings.Hotkey}";
         _tray.Text = text.Length > 127 ? text[..127] : text;
+    }
+
+    private void ShowAbout()
+    {
+        string models;
+        try { models = ModelLocator.FindModelsDir(); } catch { models = "(not found)"; }
+        var v = typeof(TrayApp).Assembly.GetName().Version;
+        WinForms.MessageBox.Show(
+            $"ReadAloud {v?.ToString(3)}\n" +
+            "Reads selected text aloud with on-device voices. Nothing leaves this PC.\n\n" +
+            $"Hotkey: {_settings.Hotkey}\n" +
+            $"Voice: {_speaker?.Engine.Name ?? "(not loaded)"}, speed {_settings.Speed:0.00}×\n\n" +
+            $"App: {AppContext.BaseDirectory}\n" +
+            $"Models: {models}\n" +
+            $"Settings: {Settings.FilePath}\n" +
+            $"Log: {LogPath}\n\n" +
+            "Voices: Kokoro-82M (Apache-2.0), Piper lessac (MIT). Phonemes: espeak-ng (GPL-3.0).",
+            "About ReadAloud", WinForms.MessageBoxButtons.OK, WinForms.MessageBoxIcon.Information);
+    }
+
+    private static void OpenLog()
+    {
+        if (!File.Exists(LogPath)) Log("log opened");
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("notepad.exe", "\"" + LogPath + "\"") { UseShellExecute = true });
+        }
+        catch (Exception ex) { Log("open log failed: " + ex.Message); }
     }
 
     private void OnHotkey()
     {
-        if (_speaker == null) { Balloon("Still loading", "The voice is still loading, try again in a moment.", WinForms.ToolTipIcon.Info); return; }
-        if (_speaker.IsSpeaking) { _speaker.Stop(); _stopItem.Enabled = false; Log("hotkey: stopped"); return; }
+        if (_speaker == null)
+        {
+            if (_loadError != null) Balloon("Can't speak", _loadError + " See About ReadAloud… in the tray menu.", WinForms.ToolTipIcon.Error);
+            else Balloon("Still loading", "The voice is still loading, try again in a moment.", WinForms.ToolTipIcon.Info);
+            return;
+        }
+        if (_speaker.IsSpeaking) { _speaker.Stop(); SetSpeaking(false); Log("hotkey: stopped"); return; }
         if (_busy) return;
         _busy = true;
         try
@@ -181,7 +251,7 @@ public sealed class TrayApp : WinForms.ApplicationContext
             // UIA runs on its own MTA thread; the clipboard fallback runs here on the STA UI thread.
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var (text, method) = SelectionCapture.Capture();
-            Log($"hotkey: captured {text?.Length ?? 0} chars via {method} in {sw.ElapsedMilliseconds} ms");
+            Log($"hotkey: captured {text?.Length ?? 0} chars via {method} in {sw.ElapsedMilliseconds} ms (foreground: {SelectionCapture.ForegroundDescription()}; {SelectionCapture.LastDiagnostics.Trim()})");
             if (string.IsNullOrWhiteSpace(text))
             {
                 Balloon("Nothing selected", "Select some text, then press " + _settings.Hotkey + ".", WinForms.ToolTipIcon.None);

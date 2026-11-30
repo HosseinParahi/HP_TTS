@@ -56,6 +56,20 @@ try {
     [Keys2]::Chord(0x11, 0x56); Start-Sleep -Milliseconds 400   # Ctrl+V
     [Keys2]::Chord(0x11, 0x41); Start-Sleep -Milliseconds 300   # Ctrl+A
 
+    # Make sure the paste landed and the text is selected before pressing the hotkey (the first
+    # Notepad launch after login/install can still be initialising when the paste is sent).
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    $AE = [System.Windows.Automation.AutomationElement]
+    for ($try = 0; $try -lt 3; $try++) {
+        $doc = $AE::FromHandle($hwnd).FindFirst([System.Windows.Automation.TreeScope]::Descendants,
+            (New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Document)))
+        $sel = if ($doc) { ($doc.GetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern).GetSelection() | ForEach-Object { $_.GetText(-1) }) -join "" } else { "" }
+        if ($sel.Trim() -eq $text) { break }
+        $results["retry$try"] = "selection was [$($sel.Trim())], pasting again"
+        [System.Windows.Forms.Clipboard]::SetText($text)
+        [Keys2]::Chord(0x11, 0x41); [Keys2]::Chord(0x11, 0x56); Start-Sleep -Milliseconds 500; [Keys2]::Chord(0x11, 0x41); Start-Sleep -Milliseconds 300
+    }
+
     [Keys2]::Chord(0x11, 0x12, 0x52)                            # Ctrl+Alt+R -> speak
     $results.captured = Wait-Log "hotkey: captured" 5
     $results.started = Wait-Log "audio started" 10

@@ -13,6 +13,10 @@
     <AssemblyName>ReadAloud</AssemblyName>
     <RootNamespace>ReadAloud</RootNamespace>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationIcon>ReadAloud.ico</ApplicationIcon>
+    <Version>1.0.0</Version>
+    <Product>ReadAloud</Product>
+    <Description>Reads selected text aloud with on-device voices</Description>
   </PropertyGroup>
 
   <ItemGroup>
@@ -29,4 +33,5 @@
   </ItemGroup>
 
 </Project>
+
 

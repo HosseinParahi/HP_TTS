@@ -16,6 +16,46 @@ sent to the cloud.
   `phonemizer` + `kokoro-onnx` tokenizer, and its tokens match the Python output exactly on the
   parity set. There's no Python at runtime.
 
+## Install (for HP)
+
+You need a Windows on ARM64 PC (Snapdragon). No admin rights are needed and nothing is downloaded
+during install: the voice models are inside the zip.
+
+1. Get `ReadAloud-1.0.0-win-arm64.zip` (about 225 MB). Either build it with
+   `.\scripts\build-installer.ps1`, which writes it to `dist\`, or copy it from someone who has.
+2. Right-click the zip, choose **Extract All…**, and open the extracted folder.
+3. Double-click **Install.cmd**.
+   - It installs to `%LOCALAPPDATA%\Programs\ReadAloud` (about 410 MB) and adds a **ReadAloud**
+     Start menu shortcut.
+   - It asks *"Start ReadAloud automatically when you sign in?"*. The default is no. You can change
+     this later in Settings.
+   - Then it starts ReadAloud. A tray tip explains the hotkey.
+4. Select text in any app and press **Ctrl+Alt+R**. Press it again to stop. Right-click the tray
+   icon for **Settings…**, **Voice**, **About ReadAloud…** and **Open log**.
+
+While ReadAloud is speaking, the tray icon turns green and its tooltip says how to stop.
+
+**Uninstall:** Windows **Settings → Apps → Installed apps → ReadAloud → Uninstall**, or run
+`Uninstall.cmd` in the install folder. Uninstalling removes:
+
+- the app
+- the Start menu shortcut
+- the start-at-sign-in entry
+- the Settings → Apps entry
+- your settings and log in `%APPDATA%\ReadAloud`. To keep them, run `Uninstall.ps1 -KeepSettings`
+  instead.
+
+Installer options, if you run `Install.ps1` from PowerShell:
+
+```powershell
+.\Install.ps1 -StartWithWindows                                  # opt in without being asked
+.\Install.ps1 -Quiet -NoLaunch -InstallDir D:\Apps\ReadAloud     # unattended, custom folder
+```
+
+The installer is a zip plus PowerShell scripts rather than an Inno Setup `setup.exe`. Installing Inno
+Setup on the build machine wasn't approved during this work. If you'd prefer a single `setup.exe`,
+it's a straightforward follow-up.
+
 ## Build
 
 You need the .NET 8 SDK for ARM64. Either of these installs it:
@@ -131,7 +171,8 @@ Settings are saved to `%APPDATA%\ReadAloud\settings.json`, for example
 | `ReadAloud.exe --play-test [--voice ...]` | Plays the same text through the speakers using the streaming player |
 | `ReadAloud.exe --capture-test` | Opens Notepad, pastes text, selects all, and checks UIA capture, clipboard capture and clipboard restore |
 | `.\scripts\e2e-settings-test.ps1` | Settings window in the real app, driven through UI Automation: records hotkeys and checks the inline messages (no modifier, Ctrl+C, a combination held by another app, a free combination), changes speed and voice, saves, then checks that the old hotkey was released and the new hotkey reads Notepad text right away |
-| `.\scripts\e2e-hotkey-test.ps1` | Full app: starts the tray app, selects text in Notepad, presses Ctrl+Alt+R, checks that capture and speech started, presses it again and checks that speech stopped |
+| `.\scripts\build-installer.ps1` then `.\scripts\test-installer.ps1` | Builds `dist\ReadAloud-*.zip` and runs two rounds. Round 1 installs to the real location with start-with-Windows on, checks the files, shortcut, Settings → Apps entry and Run entry, launches ReadAloud from the Start menu shortcut (checking the first-run tip), runs the Notepad hotkey test against the installed app, uninstalls the way Settings → Apps does, and checks that everything is gone. Round 2 installs to a custom folder, removes it with `Uninstall.cmd`, and checks again. It also checks the error you get when the models are missing |
+| `.\scripts\e2e-hotkey-test.ps1 [-Exe path]` | Full app: starts the tray app, selects text in Notepad, presses Ctrl+Alt+R, checks that capture and speech started, presses it again and checks that speech stopped |
 
 The tests that use Notepad drive the real desktop, so don't touch the keyboard while they run.
 

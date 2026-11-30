@@ -12,8 +12,12 @@ public static class SelectionCapture
 {
     public enum Method { None, UiAutomation, Clipboard }
 
+    /// <summary>What the last capture tried, for the log.</summary>
+    public static string LastDiagnostics { get; private set; } = "";
+
     public static (string? text, Method method) Capture(bool allowUia = true, bool allowClipboard = true)
     {
+        LastDiagnostics = "";
         if (allowUia)
         {
             string? t = TryUiAutomation(TimeSpan.FromMilliseconds(1500));
@@ -32,24 +36,43 @@ public static class SelectionCapture
     public static string? TryUiAutomation(TimeSpan timeout)
     {
         string? result = null;
+        string diag = "";
+        // Keyboard focus of the foreground window's thread: more reliable than UIA's own focus
+        // tracking, which can point at a notification toast or our own tray.
+        IntPtr focusHwnd = IntPtr.Zero;
+        var info = new GUITHREADINFO { cbSize = Marshal.SizeOf<GUITHREADINFO>() };
+        uint tid = GetWindowThreadProcessId(GetForegroundWindow(), out _);
+        if (GetGUIThreadInfo(tid, ref info)) focusHwnd = info.hwndFocus;
+
         var t = new Thread(() =>
         {
-            try
+            var candidates = new List<(string name, Func<AutomationElement?> get)>
             {
-                var el = AutomationElement.FocusedElement;
-                if (el == null) return;
-                if (el.TryGetCurrentPattern(TextPattern.Pattern, out object p) && p is TextPattern tp)
+                ("uia-focus", () => AutomationElement.FocusedElement),
+                ("hwnd-focus", () => focusHwnd != IntPtr.Zero ? AutomationElement.FromHandle(focusHwnd) : null),
+            };
+            foreach (var (name, get) in candidates)
+            {
+                try
                 {
-                    var ranges = tp.GetSelection();
-                    var text = string.Concat(ranges.Select(r => r.GetText(-1)));
-                    if (!string.IsNullOrEmpty(text)) result = text;
+                    var el = get();
+                    if (el == null) { diag += $"{name}:none "; continue; }
+                    if (el.TryGetCurrentPattern(TextPattern.Pattern, out object p) && p is TextPattern tp)
+                    {
+                        var text = string.Concat(tp.GetSelection().Select(r => r.GetText(-1)));
+                        diag += $"{name}:{text.Length} ";
+                        if (!string.IsNullOrEmpty(text)) { result = text; return; }
+                    }
+                    else diag += $"{name}:no-textpattern({el.Current.ClassName}) ";
                 }
+                catch (Exception ex) { diag += $"{name}:{ex.GetType().Name} "; }
             }
-            catch { /* element vanished, pattern unsupported, etc. */ }
         }) { IsBackground = true };
         t.SetApartmentState(ApartmentState.MTA);
         t.Start();
-        return t.Join(timeout) ? result : null;
+        bool done = t.Join(timeout);
+        LastDiagnostics += done ? diag : "uia:timeout ";
+        return done ? result : null;
     }
 
     /// <summary>Clipboard round-trip. Must run on an STA thread (the WinForms UI thread is fine).</summary>
@@ -70,11 +93,13 @@ public static class SelectionCapture
         SendCtrlC();
 
         string? text = null;
+        bool changed = false;
         var deadline = DateTime.UtcNow.AddMilliseconds(600);
         while (DateTime.UtcNow < deadline)
         {
             if (GetClipboardSequenceNumber() != seq)
             {
+                changed = true;
                 Thread.Sleep(30); // let the source app finish writing all formats
                 text = Retry(() => WinForms.Clipboard.ContainsText() ? WinForms.Clipboard.GetText() : null);
                 break;
@@ -82,6 +107,7 @@ public static class SelectionCapture
             Thread.Sleep(15);
         }
         RestoreClipboard(saved);
+        LastDiagnostics += $"clipboard:{(changed ? (text?.Length ?? 0).ToString() : "no-copy")} ";
         return text;
     }
 
@@ -186,6 +212,37 @@ public static class SelectionCapture
 
     [StructLayout(LayoutKind.Sequential)]
     private struct KEYBDINPUT { public ushort wVk, wScan; public uint dwFlags, time; public IntPtr dwExtraInfo; }
+
+    /// <summary>Class and process of the foreground window, for the log.</summary>
+    public static string ForegroundDescription()
+    {
+        try
+        {
+            IntPtr h = GetForegroundWindow();
+            var cls = new System.Text.StringBuilder(128);
+            GetClassName(h, cls, cls.Capacity);
+            GetWindowThreadProcessId(h, out uint pid);
+            string proc = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName;
+            return $"{proc}/{cls}";
+        }
+        catch { return "?"; }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT { public int Left, Top, Right, Bottom; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct GUITHREADINFO
+    {
+        public int cbSize; public uint flags;
+        public IntPtr hwndActive, hwndFocus, hwndCapture, hwndMenuOwner, hwndMoveSize, hwndCaret;
+        public RECT rcCaret;
+    }
+
+    [DllImport("user32.dll")] private static extern bool GetGUIThreadInfo(uint tid, ref GUITHREADINFO info);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern uint SendInput(uint n, INPUT[] inputs, int size);
