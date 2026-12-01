@@ -248,19 +248,32 @@ public sealed class TrayApp : WinForms.ApplicationContext
         _busy = true;
         try
         {
-            // UIA runs on its own MTA thread; the clipboard fallback runs here on the STA UI thread.
-            var sw = System.Diagnostics.Stopwatch.StartNew();
-            var (text, method) = SelectionCapture.Capture();
-            Log($"hotkey: captured {text?.Length ?? 0} chars via {method} in {sw.ElapsedMilliseconds} ms (foreground: {SelectionCapture.ForegroundDescription()}; {SelectionCapture.LastDiagnostics.Trim()})");
+            // UIA runs on its own MTA thread; the clipboard path runs here on the STA UI thread.
+            var r = SelectionCapture.Capture((ushort)(_hotkey.Current?.Key ?? 0));
+            string? text = r.Text;
+            Log($"hotkey: captured {text?.Length ?? 0} chars via {r.Method} in {r.TotalMs} ms " +
+                $"(app: {r.App}/{r.WindowClass}; {r.Summary})");
+            if (LogCapturedText && text != null)
+                Log("captured text: " + (text.Length > 400 ? text[..400] + "…" : text).Replace("\r", "").Replace("\n", "⏎"));
+            if (r.Method == SelectionCapture.Method.Blocked)
+            {
+                Balloon("Can't read from this window", r.BlockedReason + " Copy the text into another app, or run ReadAloud as administrator.", WinForms.ToolTipIcon.Warning);
+                return;
+            }
             if (string.IsNullOrWhiteSpace(text))
             {
-                Balloon("Nothing selected", "Select some text, then press " + _settings.Hotkey + ".", WinForms.ToolTipIcon.None);
+                Balloon("No selected text found",
+                    $"Select some text in {r.App}, then press {_settings.Hotkey}. If it still fails, Open log from the tray menu shows what was tried.",
+                    WinForms.ToolTipIcon.None);
                 return;
             }
             _speaker.Speak(text);
         }
         finally { _busy = false; }
     }
+
+    /// <summary>READALOUD_LOG_TEXT=1 also logs the captured text (for testing; off by default for privacy).</summary>
+    private static bool LogCapturedText => Environment.GetEnvironmentVariable("READALOUD_LOG_TEXT") == "1";
 
     public static string LogPath =>
         Path.Combine(Path.GetDirectoryName(Settings.FilePath)!, "readaloud.log");

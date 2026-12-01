@@ -179,48 +179,52 @@ internal static class Program
     {
         const string expected = "ReadAloud capture test: the quick brown fox.";
         const string sentinel = "clipboard-sentinel-1234";
+        // Keep the user's clipboard text to put back at the end.
+        string? userClipboard = WinForms.Clipboard.ContainsText() ? WinForms.Clipboard.GetText() : null;
         WinForms.Clipboard.SetText(sentinel);
 
-        var proc = Process.Start(new ProcessStartInfo("notepad.exe") { UseShellExecute = true });
+        var before = new HashSet<IntPtr>(TopWindows());
+        Process.Start(new ProcessStartInfo("notepad.exe") { UseShellExecute = true });
         IntPtr hwnd = IntPtr.Zero;
         var deadline = DateTime.UtcNow.AddSeconds(15);
-        while (DateTime.UtcNow < deadline)
+        while (DateTime.UtcNow < deadline && hwnd == IntPtr.Zero)
         {
             Thread.Sleep(300);
-            var fg = GetForegroundWindow();
-            var cls = new System.Text.StringBuilder(256);
-            GetClassName(fg, cls, cls.Capacity);
-            if (cls.ToString() == "Notepad") { hwnd = fg; break; }
+            foreach (var w in TopWindows())
+            {
+                var cls = new System.Text.StringBuilder(256);
+                GetClassName(w, cls, cls.Capacity);
+                if (!before.Contains(w) && cls.ToString() == "Notepad") { hwnd = w; break; }
+            }
         }
-        if (hwnd == IntPtr.Zero) { Console.WriteLine("CAPTURETEST FAIL: Notepad did not come to the foreground"); return 1; }
-        Thread.Sleep(800); // let the edit control get focus
+        if (hwnd == IntPtr.Zero) { Console.WriteLine("CAPTURETEST FAIL: no new Notepad window"); return 1; }
+        Thread.Sleep(800);
 
-        // Put the text in via paste (injected typing is unreliable with keyboard hooks installed).
-        WinForms.Clipboard.SetText(expected);
-        SelectionCapture.SendChord(0x11, 0x56); // Ctrl+V
-        Thread.Sleep(500);
-        WinForms.Clipboard.SetText(sentinel);
-        Thread.Sleep(100);
-        SelectionCapture.SendChord(0x11, 0x41); // Ctrl+A
+        // Fill and select through UI Automation: no keystrokes needed for the setup.
+        var doc = System.Windows.Automation.AutomationElement.FromHandle(hwnd).FindFirst(
+            System.Windows.Automation.TreeScope.Descendants,
+            new System.Windows.Automation.PropertyCondition(System.Windows.Automation.AutomationElement.ControlTypeProperty,
+                System.Windows.Automation.ControlType.Document));
+        ((System.Windows.Automation.ValuePattern)doc.GetCurrentPattern(System.Windows.Automation.ValuePattern.Pattern)).SetValue(expected);
+        ((System.Windows.Automation.TextPattern)doc.GetCurrentPattern(System.Windows.Automation.TextPattern.Pattern)).DocumentRange.Select();
         Thread.Sleep(300);
 
-        try
+        string? uia = null, clip = null, restored = null, combined = null;
+        bool front = GetForegroundWindow() == hwnd;
+        Console.WriteLine($"foreground={front}");
+        if (front) // the clipboard paths send Ctrl+C: only ever to our own Notepad window
         {
-            var fe = System.Windows.Automation.AutomationElement.FocusedElement;
-            Console.WriteLine($"foreground={GetForegroundWindow() == hwnd} focused={fe?.Current.ClassName}/{fe?.Current.ControlType.ProgrammaticName}");
+            uia = SelectionCapture.TryUiAutomation(TimeSpan.FromSeconds(3));
+            clip = SelectionCapture.TryClipboard();
+            restored = WinForms.Clipboard.ContainsText() ? WinForms.Clipboard.GetText() : null;
+            if (GetForegroundWindow() == hwnd) combined = SelectionCapture.Capture(true, true).text;
         }
-        catch (Exception ex) { Console.WriteLine("focus probe failed: " + ex.Message); }
 
-        string? uia = SelectionCapture.TryUiAutomation(TimeSpan.FromSeconds(3));
-        string? clip = SelectionCapture.TryClipboard();
-        string? restored = WinForms.Clipboard.ContainsText() ? WinForms.Clipboard.GetText() : null;
-        var (combined, method) = SelectionCapture.Capture();
-
-        // Clean up: delete the text so Notepad has nothing to save, then close it.
-        SelectionCapture.SendChord(0x11, 0x41);
-        SelectionCapture.SendChord(0, 0x2E); // Delete (modifier 0 = none)
+        // Clean up through UIA (empty document, nothing to save), then close our window.
+        ((System.Windows.Automation.ValuePattern)doc.GetCurrentPattern(System.Windows.Automation.ValuePattern.Pattern)).SetValue("");
         Thread.Sleep(300);
         PostMessage(hwnd, 0x0010 /* WM_CLOSE */, IntPtr.Zero, IntPtr.Zero);
+        if (userClipboard != null) WinForms.Clipboard.SetText(userClipboard); else WinForms.Clipboard.Clear();
 
         static string Norm(string? s) => (s ?? "").Replace("\r", "").Trim();
         bool uiaOk = Norm(uia) == expected;
@@ -231,7 +235,7 @@ internal static class Program
         if (!uiaOk && uia != null) Console.WriteLine("  uia codes: " + string.Join(" ", uia.Take(30).Select(ch => ((int)ch).ToString("x"))));
         Console.WriteLine($"clipboard={(clipOk ? "ok" : "FAIL")} [{Norm(clip)}]");
         Console.WriteLine($"clipboard restored={(restoreOk ? "ok" : "FAIL")} [{restored}]");
-        Console.WriteLine($"capture()={(combinedOk ? "ok" : "FAIL")} via {method}");
+        Console.WriteLine($"capture()={(combinedOk ? "ok" : "FAIL")}");
         bool ok = uiaOk && clipOk && restoreOk && combinedOk;
         Console.WriteLine(ok ? "CAPTURETEST PASS" : "CAPTURETEST FAIL");
         return ok ? 0 : 1;
@@ -241,6 +245,15 @@ internal static class Program
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
     [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
+    private delegate bool EnumProc(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(EnumProc f, IntPtr l);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr h);
+    private static List<IntPtr> TopWindows()
+    {
+        var list = new List<IntPtr>();
+        EnumWindows((h, _) => { if (IsWindowVisible(h)) list.Add(h); return true; }, IntPtr.Zero);
+        return list;
+    }
 }
 
 

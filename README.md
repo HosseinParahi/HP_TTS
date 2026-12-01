@@ -151,10 +151,35 @@ Settings are saved to `%APPDATA%\ReadAloud\settings.json`, for example
 ### How it works
 
 1. **Hotkey:** `RegisterHotKey` on a message-only window.
-2. **Selection:** it first tries UI Automation `TextPattern.GetSelection()` on the focused element.
-   That runs on an MTA thread with a 1.5 s timeout. If it finds nothing, it falls back to the
-   clipboard: save the clipboard, wait for the hotkey's modifiers to be released, send Ctrl+C, read
-   the text, then restore the clipboard.
+2. **Selection:** the order depends on the app in front.
+   - **Chromium, Electron, Firefox and Office** (Chrome, Edge and its PDF viewer, the Claude desktop
+     app, VS Code, Word, Outlook): the clipboard first. These apps only expose text through UI
+     Automation when they detect a screen reader, so UI Automation is tried last.
+   - **Terminals** (Windows Terminal, the classic console): UI Automation first, then Ctrl+Insert.
+     They never get Ctrl+C, because that would interrupt the running command.
+   - **Everything else** (Notepad, File Explorer, …): UI Automation `TextPattern.GetSelection()`
+     first, then Ctrl+C, `WM_COPY` and Ctrl+Insert.
+
+   The clipboard path works like this:
+   - It waits until the hotkey's keys are physically released (up to 2 s), so the simulated
+     Ctrl+C isn't seen as Ctrl+Alt+C.
+   - It sends Ctrl+C as paced scan-code key events, so key remappers and dictation tools don't
+     reorder them.
+   - It watches `GetClipboardSequenceNumber` for up to 800 ms to see when the copy lands.
+   - It restores your previous clipboard contents, including non-text formats. The restored copy is
+     marked so it isn't added to the Win+V clipboard history again.
+   - All of this runs on a short-lived thread. If ReadAloud's main thread stayed the clipboard owner,
+     the next app's copy would hang on it, which is the "works once, then fails" bug.
+
+   An unassigned key (VK E8) is sent first, so releasing Alt doesn't focus the app's menu bar.
+   Terminals don't get it, because any key press clears a terminal's selection.
+
+   If the window in front runs as administrator, Windows blocks ReadAloud from sending it keys or
+   reading it (UIPI). ReadAloud then tells you that, instead of "nothing selected".
+
+   Each capture is logged with every method tried, its result and how long it took. To also log
+   the captured text, set `READALOUD_LOG_TEXT=1`; it's off by default for privacy.
+   Per-app test results are in [bench/capture-results.md](bench/capture-results.md).
 3. **Speech:** the text is split into sentences. If the first sentence is long (more than 60
    characters), it's also cut at its first comma, semicolon, colon or dash, so the first audio is ready
    sooner. On a 105-character first sentence with Kokoro, that cut the time to first audio from about
@@ -172,6 +197,7 @@ Settings are saved to `%APPDATA%\ReadAloud\settings.json`, for example
 | `ReadAloud.exe --capture-test` | Opens Notepad, pastes text, selects all, and checks UIA capture, clipboard capture and clipboard restore |
 | `.\scripts\e2e-settings-test.ps1` | Settings window in the real app, driven through UI Automation: records hotkeys and checks the inline messages (no modifier, Ctrl+C, a combination held by another app, a free combination), changes speed and voice, saves, then checks that the old hotkey was released and the new hotkey reads Notepad text right away |
 | `.\scripts\build-installer.ps1` then `.\scripts\test-installer.ps1` | Builds `dist\ReadAloud-*.zip` and runs two rounds. Round 1 installs to the real location with start-with-Windows on, checks the files, shortcut, Settings → Apps entry and Run entry, launches ReadAloud from the Start menu shortcut (checking the first-run tip), runs the Notepad hotkey test against the installed app, uninstalls the way Settings → Apps does, and checks that everything is gone. Round 2 installs to a custom folder, removes it with `Uninstall.cmd`, and checks again. It also checks the error you get when the models are missing |
+| `.\scripts\app-capture-test.ps1 [-Apps …] [-Fresh]` | Real apps, on screen: Notepad, Edge, Chrome (including a 1.5 s hotkey hold), a PDF in Edge, VS Code, Word, File Explorer (rename box), Windows Terminal and the classic console. For each it selects known text, presses the real Ctrl+Alt+R and checks that the captured text matches and speech starts. It writes `bench\capture-results.md` as it goes and skips apps that already passed when re-run. Browsers and VS Code use throwaway profiles. Keys only go to windows the test opened, only processes it started are closed, and the clipboard is restored |
 | `.\scripts\e2e-hotkey-test.ps1 [-Exe path]` | Full app: starts the tray app, selects text in Notepad, presses Ctrl+Alt+R, checks that capture and speech started, presses it again and checks that speech stopped |
 
 The tests that use Notepad drive the real desktop, so don't touch the keyboard while they run.

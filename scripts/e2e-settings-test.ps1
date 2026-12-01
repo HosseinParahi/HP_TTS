@@ -22,7 +22,9 @@ public static class K3 {
   [DllImport("user32.dll")] public static extern bool RegisterHotKey(IntPtr h, int id, uint m, uint vk);
   [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr h, int id);
   static void K(ushort vk, bool up) { var i = new IN { type = 1, ki = new KI { vk = vk, flags = up ? 2u : 0u } }; SendInput(1, new[] { i }, 40); Thread.Sleep(25); }
-  public static void Chord(params ushort[] keys) { foreach (var k in keys) K(k, false); for (int j = keys.Length - 1; j >= 0; j--) K(keys[j], true); }
+  static void SafetyCheck() { uint pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid); string n = ""; try { n = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName; } catch {} foreach (var f in new[] { "claude", "node", "WindowsTerminal", "pwsh", "powershell", "OpenConsole", "Code" }) if (string.Equals(n, f, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("refusing to send keys to " + n); }
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  public static void Chord(params ushort[] keys) { SafetyCheck(); foreach (var k in keys) K(k, false); for (int j = keys.Length - 1; j >= 0; j--) K(keys[j], true); }
   public static string Cls(IntPtr h) { var s = new System.Text.StringBuilder(256); GetClassName(h, s, 256); return s.ToString(); }
   public static bool Free(uint mods, uint vk) { if (!RegisterHotKey(IntPtr.Zero, 0x5151, mods | 0x4000, vk)) return false; UnregisterHotKey(IntPtr.Zero, 0x5151); return true; }
 }
@@ -48,6 +50,10 @@ Get-Process ReadAloud -ErrorAction SilentlyContinue | Stop-Process -Force
 New-Item -ItemType Directory -Force $dir | Out-Null
 '{ "Hotkey": "Ctrl+Alt+R", "Voice": "kokoro", "KokoroVoice": "af_heart", "Speed": 1.0 }' | Set-Content $settings
 if (Test-Path $log) { Remove-Item $log }
+# Save the clipboard so it can be put back afterwards (the test pastes into Notepad).
+$clipSaved = New-Object System.Windows.Forms.DataObject
+$clipNow = [System.Windows.Forms.Clipboard]::GetDataObject()
+if ($clipNow) { foreach ($f in $clipNow.GetFormats($false)) { try { $d = $clipNow.GetData($f, $false); if ($d) { $clipSaved.SetData($f, $false, $d) } } catch {} } }
 $app = Start-Process $Exe -ArgumentList "--settings" -PassThru
 try {
     Check "voice ready" ([bool](Wait-Log "voice ready" 30)) ""
@@ -113,6 +119,7 @@ try {
     [void][K3]::PostMessage($hwnd, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
 }
 finally {
+    if ($clipSaved.GetFormats().Count -gt 0) { [System.Windows.Forms.Clipboard]::SetDataObject($clipSaved, $true) } else { [System.Windows.Forms.Clipboard]::Clear() }
     Start-Sleep -Milliseconds 500
     if (-not $app.HasExited) { $app | Stop-Process -Force }
     if ($backup) { $backup | Set-Content $settings -NoNewline } else { Remove-Item $settings -ErrorAction SilentlyContinue }
