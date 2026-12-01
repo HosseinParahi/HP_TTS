@@ -94,6 +94,8 @@ try {
     Check "silent install exit 0" ($p.ExitCode -eq 0) "exit $($p.ExitCode)"
     Check "files: exe + models + espeak" ((Test-Path $exe) -and (Test-Path "$appDir\models\kokoro-v1.0.int8.onnx") -and (Test-Path "$appDir\models\espeak-ng\espeak-ng.dll"))
     Check "self-contained (bundled .NET)" ((Test-Path "$appDir\coreclr.dll") -and ((Get-Content "$appDir\ReadAloud.runtimeconfig.json" -Raw) -match "includedFrameworks"))
+    # The VC++ runtime must be app-local: a clean PC has no VC++ redistributable (onnxruntime/espeak-ng need it)
+    Check "app-local VC++ runtime" ((Test-Path "$appDir\msvcp140.dll") -and (Test-Path "$appDir\vcruntime140.dll") -and (Test-Path "$appDir\vcruntime140_1.dll"))
     Check "Start menu shortcut" ((New-Object -ComObject WScript.Shell).CreateShortcut($lnk).TargetPath -eq $exe) $lnk
     $u = Get-ItemProperty $appsKey -ErrorAction SilentlyContinue
     Check "Settings>Apps entry" ($u -and $u.DisplayName -eq "ReadAloud") "$($u.DisplayName) $($u.DisplayVersion)"

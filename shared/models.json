@@ -39,10 +39,48 @@
     "package": "espeakng-loader",
     "version": "0.2.4",
     "wheels": {
-      "win-arm64": { "file": "espeakng_loader-0.2.4-py3-none-win_arm64.whl", "sha256": "d7a2928843eaeb2df82f99a370f44e8a630f59b02f9b0d1f168a03c4eeb76b89", "library": "espeak-ng.dll" },
-      "win-x64": { "file": "espeakng_loader-0.2.4-py3-none-win_amd64.whl", "sha256": "41f1e08ac9deda2efd1ea9de0b81dab9f5ae3c4b24284f76533d0a7b1dd7abd7", "library": "espeak-ng.dll" },
-      "macos-arm64": { "file": "espeakng_loader-0.2.4-py3-none-macosx_11_0_arm64.whl", "sha256": "d27cdca31112226e7299d8562e889d3e38a1e48055c9ee381b45d669072ee59f", "library": "libespeak-ng.dylib" },
-      "macos-x64": { "file": "espeakng_loader-0.2.4-py3-none-macosx_10_12_x86_64.whl", "sha256": "b77477ae2ddf62a748e04e49714eabb2f3a24f344166200b00539083bd669904", "library": "libespeak-ng.dylib" }
+      "win-arm64": {
+        "file": "espeakng_loader-0.2.4-py3-none-win_arm64.whl",
+        "sha256": "d7a2928843eaeb2df82f99a370f44e8a630f59b02f9b0d1f168a03c4eeb76b89",
+        "library": "espeak-ng.dll"
+      },
+      "win-x64": {
+        "file": "espeakng_loader-0.2.4-py3-none-win_amd64.whl",
+        "sha256": "41f1e08ac9deda2efd1ea9de0b81dab9f5ae3c4b24284f76533d0a7b1dd7abd7",
+        "library": "espeak-ng.dll"
+      },
+      "macos-arm64": {
+        "file": "espeakng_loader-0.2.4-py3-none-macosx_11_0_arm64.whl",
+        "sha256": "d27cdca31112226e7299d8562e889d3e38a1e48055c9ee381b45d669072ee59f",
+        "library": "libespeak-ng.dylib"
+      },
+      "macos-x64": {
+        "file": "espeakng_loader-0.2.4-py3-none-macosx_10_12_x86_64.whl",
+        "sha256": "b77477ae2ddf62a748e04e49714eabb2f3a24f344166200b00539083bd669904",
+        "library": "libespeak-ng.dylib"
+      }
+    }
+  },
+  "vc_runtime": {
+    "comment": "Microsoft Visual C++ 2015-2022 runtime DLLs, deployed app-local next to ReadAloud.exe (Windows only). onnxruntime.dll and espeak-ng.dll need them, and a clean Windows PC may not have the VC++ redistributable. Taken from the msvc-runtime wheel on PyPI, which repackages Microsoft's signed redistributable DLLs; build-installer.ps1 checks the SHA-256 of the wheel and the Microsoft signature of each DLL. Files inside the wheel: msvc_runtime-<version>.data/data/Scripts/<dll>.",
+    "package": "msvc-runtime",
+    "version": "14.51.36231",
+    "dlls": [
+      "msvcp140.dll",
+      "msvcp140_1.dll",
+      "msvcp140_2.dll",
+      "vcruntime140.dll",
+      "vcruntime140_1.dll"
+    ],
+    "wheels": {
+      "win-x64": {
+        "file": "msvc_runtime-14.51.36231-cp312-cp312-win_amd64.whl",
+        "sha256": "89f70d1a37bb64164cdb09d02dd82d6b1400e1310be2995b4ed5a9f23efe2222"
+      },
+      "win-arm64": {
+        "file": "msvc_runtime-14.51.36231-cp312-cp312-win_arm64.whl",
+        "sha256": "348e6adaa9a9e3b41fcd6e7bf2990da266d8f5bc6a1aaed9dab201c2c0f2d748"
+      }
     }
   }
 }

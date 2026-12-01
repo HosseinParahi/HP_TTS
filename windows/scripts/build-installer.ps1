@@ -48,6 +48,38 @@ Write-Host "== publish ($Configuration, self-contained $rid)"
     --artifacts-path (Join-Path $dist "build-$rid")   # keep self-contained build files out of src\*\bin (they break dev runs) | Out-Host
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed" }
 
+# Visual C++ runtime, app-local: onnxruntime.dll and espeak-ng.dll need msvcp140/vcruntime140, and a
+# clean Windows PC may not have the VC++ redistributable (installing it needs admin). Windows looks in
+# the exe's folder first, so copies next to ReadAloud.exe are found for both DLLs.
+Write-Host "== Visual C++ runtime ($rid, app-local)"
+$vc = (Get-Content (Join-Path $root "..\shared\models.json") -Raw | ConvertFrom-Json).vc_runtime
+$vcWheel = $vc.wheels.$rid
+$vcCache = Join-Path $dist "vc_runtime-$rid"
+if (-not (Test-Path (Join-Path $vcCache $vcWheel.file))) {
+    New-Item -ItemType Directory -Force $vcCache | Out-Null
+    $meta = Invoke-RestMethod "https://pypi.org/pypi/$($vc.package)/$($vc.version)/json"
+    $url = ($meta.urls | Where-Object { $_.filename -eq $vcWheel.file } | Select-Object -First 1).url
+    if (-not $url) { throw "wheel $($vcWheel.file) not found on PyPI" }
+    curl.exe -fsSL -o (Join-Path $vcCache $vcWheel.file) $url
+    if ($LASTEXITCODE -ne 0) { throw "download failed: $url" }
+}
+if ((Get-FileHash (Join-Path $vcCache $vcWheel.file) -Algorithm SHA256).Hash.ToLower() -ne $vcWheel.sha256) { throw "VC runtime wheel hash mismatch" }
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$wz = [IO.Compression.ZipFile]::OpenRead((Join-Path $vcCache $vcWheel.file))
+try {
+    foreach ($dll in $vc.dlls) {
+        $entry = $wz.Entries | Where-Object { $_.FullName -eq "msvc_runtime-$($vc.version).data/data/Scripts/$dll" } | Select-Object -First 1
+        if (-not $entry) { throw "$dll not in $($vcWheel.file)" }
+        $target = Join-Path $stage "app\$dll"
+        [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $target, $true)
+        $sig = Get-AuthenticodeSignature $target
+        if ($sig.Status -ne "Valid" -or $sig.SignerCertificate.Subject -notmatch "O=Microsoft Corporation") {
+            throw "$dll is not validly signed by Microsoft ($($sig.Status))"
+        }
+    }
+} finally { $wz.Dispose() }
+Write-Host ("added {0}" -f ($vc.dlls -join ", "))
+
 Write-Host "== models"
 $repo = (Resolve-Path (Join-Path $root "..")).Path
 # arm64 uses <repo>\models (what dev builds use); other arches get their own folder because
