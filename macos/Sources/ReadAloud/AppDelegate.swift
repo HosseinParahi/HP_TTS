@@ -98,14 +98,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     Log.write(String(format: "captured %d chars from %@ via %@ in %.0f ms", r.text.count, r.app, r.method,
                                      Date().timeIntervalSince(t0) * 1000))
                     self.testHooks?.captured(r)
-                    self.speak(r.text)
+                    if self.testHooks?.suppressSpeech != true { self.speak(r.text) }
                 case let .failure(e):
                     Log.write("capture: \(e)")
                     self.testHooks?.captureFailed(e)
                     if case SelectionCapture.Failure.noPermission = e {
                         SelectionCapture.requestPermission()
                     }
-                    self.hud("\(e)")
+                    if self.testHooks?.suppressSpeech != true { self.hud("\(e)") }
                 }
             }
         }

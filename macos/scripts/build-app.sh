@@ -51,14 +51,25 @@ cat > "$APP/Contents/Info.plist" <<EOF
 </plist>
 EOF
 
+# Signing, in order of preference:
+#  1. an Apple Development / Developer ID identity in the login keychain (works from a local Terminal);
+#  2. the local self-signed "ReadAloud Local Dev" identity from scripts/make-dev-cert.sh, kept in its own
+#     keychain file. Over SSH the login keychain is locked (errSecInternalComponent), and this keeps the
+#     signature stable across rebuilds, so the Accessibility permission survives them;
+#  3. ad-hoc (macOS then asks for Accessibility again after every rebuild).
+DEVKC=$HOME/.readaloud-signing/dev.keychain-db
+KC_ARGS=()
 IDENTITY=$(security find-identity -v -p codesigning 2>/dev/null | grep -E '"(Developer ID Application|Apple Development):' | head -1 | sed -E 's/.*"(.*)"/\1/' || true)
-sign() { codesign --force --timestamp=none --sign "${IDENTITY:--}" "$@"; }
+sign() { codesign --force --timestamp=none ${KC_ARGS[@]+"${KC_ARGS[@]}"} --sign "${IDENTITY:--}" "$@"; }
 sign_all() { for lib in "$APP"/Contents/Frameworks/*.dylib; do sign "$lib" || return 1; done; sign "$APP"; }
-if ! sign_all 2>/tmp/readaloud-codesign.log; then
-  # Over SSH the login keychain is usually locked (errSecInternalComponent).
-  echo "signing with '$IDENTITY' failed, signing ad-hoc: $(tail -1 /tmp/readaloud-codesign.log)" >&2
+if [[ -z $IDENTITY ]] || ! sign_all 2>/tmp/readaloud-codesign.log; then
+  [[ -n $IDENTITY ]] && echo "signing with '$IDENTITY' failed: $(tail -1 /tmp/readaloud-codesign.log)" >&2
   IDENTITY=
-  sign_all
+  if [[ -f $DEVKC ]] && security unlock-keychain -p readaloud "$DEVKC" 2>/dev/null; then
+    IDENTITY="ReadAloud Local Dev"; KC_ARGS=(--keychain "$DEVKC")
+    sign_all 2>/tmp/readaloud-codesign.log || { echo "local dev signing failed: $(tail -1 /tmp/readaloud-codesign.log)" >&2; IDENTITY=; KC_ARGS=(); }
+  fi
+  [[ -z $IDENTITY ]] && { echo "signing ad-hoc (run scripts/make-dev-cert.sh for a stable signature)" >&2; sign_all; }
 fi
 codesign --verify --deep --strict "$APP"
 echo "built $APP ($(du -sh "$APP" | cut -f1), signed: ${IDENTITY:-ad-hoc})"

@@ -5,7 +5,42 @@ import ReadAloudCore
 /// Self-contained test modes. They only touch windows this process opens, never send keys unless
 /// this app's own test window is frontmost and key, and leave the pasteboard as they found it.
 final class TestHooks {
-    enum Mode: String { case selftest = "--selftest", e2e = "--e2e", checkHotkey = "--check-hotkey", holdHotkey = "--hold-hotkey" }
+    enum Mode: String {
+        case selftest = "--selftest", e2e = "--e2e", checkHotkey = "--check-hotkey", holdHotkey = "--hold-hotkey"
+        case appCapture = "--app-capture"
+    }
+
+    /// In --app-capture, captures are checked but not spoken.
+    var suppressSpeech: Bool { mode == .appCapture }
+    private let captureLock = NSCondition()
+    private var lastCapture: Result<SelectionCapture.Result, Error>?
+
+    private func startAppCapture() {
+        guard SelectionCapture.isTrusted else { done(false, "Accessibility permission not granted to this app"); return }
+        let only = arg("--apps").map { Set($0.lowercased().split(separator: ",").map(String.init)) }
+        let test = AppCaptureTest(hotkey: Settings.load().hotkey, only: only)
+        test.waitCapture = { [weak self] in
+            guard let self else { return nil }
+            captureLock.lock()
+            defer { lastCapture = nil; captureLock.unlock() }
+            let end = Date().addingTimeInterval(10)
+            while lastCapture == nil && captureLock.wait(until: end) {}
+            return lastCapture
+        }
+        Thread.detachNewThread { [weak self] in
+            let results = test.run()
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.report["apps"] = results
+                let failed = results.filter { $0["skipped"] == nil && ($0["ok"] as? Bool) != true }.map { $0["app"] as? String ?? "?" }
+                self.done(failed.isEmpty, failed.isEmpty ? "" : "failed: \(failed.joined(separator: ", "))")
+            }
+        }
+    }
+
+    private func deliver(_ r: Result<SelectionCapture.Result, Error>) {
+        captureLock.lock(); lastCapture = r; captureLock.signal(); captureLock.unlock()
+    }
 
     static func mode(from args: [String]) -> Mode? { args.lazy.compactMap { Mode(rawValue: $0) }.first }
 
@@ -26,7 +61,8 @@ final class TestHooks {
         args = arguments
         report["mode"] = mode.rawValue
         // Overall timeout so a stuck test never lingers.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [weak self] in self?.done(false, "timed out") }
+        let limit: Double = mode == .appCapture ? 600 : 60
+        DispatchQueue.main.asyncAfter(deadline: .now() + limit) { [weak self] in self?.done(false, "timed out") }
     }
 
     private func arg(_ name: String) -> String? {
@@ -67,6 +103,7 @@ final class TestHooks {
         switch mode {
         case .checkHotkey: checkHotkeys()
         case .holdHotkey: holdHotkey()
+        case .appCapture: startAppCapture()
         default: break
         }
     }
@@ -114,11 +151,14 @@ final class TestHooks {
         report["captured_method"] = r.method
         report["captured_text"] = r.text
         log("captured via \(r.method) from \(r.app)")
+        if mode == .appCapture { deliver(.success(r)); return }
         if mode == .e2e && r.text != expected { done(false, "captured \"\(r.text)\", expected \"\(expected)\"") }
         if mode == .e2e { stage = 1 }
     }
 
-    func captureFailed(_ e: Error) { if mode == .e2e { done(false, "capture failed: \(e)") } }
+    func captureFailed(_ e: Error) {
+        if mode == .appCapture { deliver(.failure(e)); return }
+        if mode == .e2e { done(false, "capture failed: \(e)") } }
 
     // MARK: e2e
 

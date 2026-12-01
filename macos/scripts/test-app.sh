@@ -1,6 +1,6 @@
 #!/bin/bash
 # Run the built ReadAloud.app in its test modes, with a throwaway settings folder.
-#   macos/scripts/test-app.sh [--no-sound] [--e2e]
+#   macos/scripts/test-app.sh [--no-sound] [--e2e] [--apps]
 # --no-sound skips the speaking self-tests; --e2e also runs the hotkey -> capture -> speak test
 # (needs Accessibility granted to dist/ReadAloud.app). Reports go to $T; exits non-zero on failure.
 # Only processes started here are waited on; nothing else is touched.
@@ -49,9 +49,21 @@ fi
 
 # 3. End to end in the app's own window.
 if [[ " $* " == *" --e2e "* ]]; then
-  settings "$T/e2e" piper 15 6144
+  settings "$T/e2e" piper 109 6656    # ⌃⌥⇧F10, so it never clashes with a ReadAloud HP is running
   run e2e "$T/e2e" --e2e
   check e2e "d['ok'] and d['pasteboard_restored'] and d['captured_method']=='accessibility'"
+fi
+
+# 4. Real apps: TextEdit, Safari, Chrome, Brave, Firefox, VS Code (throwaway profiles), Terminal (Accessibility only).
+if [[ " $* " == *" --apps "* ]]; then
+  settings "$T/apps" kokoro 109 6656
+  run apps "$T/apps" --app-capture
+  check apps "d['ok']"
+  /usr/bin/python3 -c "
+import json
+for a in json.load(open('$T/apps.json')).get('apps', []):
+    s = a.get('skipped') or ('PASS via ' + str(a.get('method')) if a.get('ok') else 'FAIL ' + str(a.get('error') or a.get('captured')))
+    print('      %-9s %s%s' % (a['app'], s, '' if a.get('pasteboard_restored', True) else '  (pasteboard NOT restored)'))"
 fi
 
 echo "reports: $T"

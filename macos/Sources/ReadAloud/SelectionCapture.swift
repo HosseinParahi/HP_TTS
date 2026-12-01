@@ -60,7 +60,7 @@ enum SelectionCapture {
     /// Call off the main thread: it waits for the hotkey to be released and for the copy to land.
     static func capture(hotkey: KeyCombo?) throws -> Result {
         guard isTrusted else { throw Failure.noPermission }
-        guard let app = NSWorkspace.shared.frontmostApplication else { throw Failure.noText(app: "the front app") }
+        guard let app = frontmostApp() else { throw Failure.noText(app: "the front app") }
         let name = app.localizedName ?? app.bundleIdentifier ?? "the front app"
         let methods: [(String, () -> String?)] = prefersCopy(app)
             ? [("copy", { copySelection(hotkey: hotkey) }), ("accessibility", { axSelectedText(pid: app.processIdentifier) })]
@@ -72,6 +72,24 @@ enum SelectionCapture {
         }
         if IsSecureEventInputEnabled() { throw Failure.secureInput(app: name) }
         throw Failure.noText(app: name)
+    }
+
+    /// The app that has keyboard focus. NSWorkspace.frontmostApplication is only updated on the main
+    /// run loop, so read off the main thread it can be stale (it reported System Settings while our
+    /// own test window was in front). Ask Accessibility first, which is always current.
+    static func frontmostApp() -> NSRunningApplication? {
+        let sys = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(sys, 0.5)
+        var app: CFTypeRef?
+        if AXUIElementCopyAttributeValue(sys, kAXFocusedApplicationAttribute as CFString, &app) == .success,
+           let a = app, CFGetTypeID(a) == AXUIElementGetTypeID() {
+            var pid: pid_t = 0
+            if AXUIElementGetPid(a as! AXUIElement, &pid) == .success, let r = NSRunningApplication(processIdentifier: pid) {
+                return r
+            }
+        }
+        if Thread.isMainThread { return NSWorkspace.shared.frontmostApplication }
+        return DispatchQueue.main.sync { NSWorkspace.shared.frontmostApplication }
     }
 
     // MARK: Accessibility
