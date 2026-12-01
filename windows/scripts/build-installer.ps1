@@ -49,8 +49,9 @@ Write-Host "== publish ($Configuration, self-contained $rid)"
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed" }
 
 # Visual C++ runtime, app-local: onnxruntime.dll and espeak-ng.dll need msvcp140/vcruntime140, and a
-# clean Windows PC may not have the VC++ redistributable (installing it needs admin). Windows looks in
-# the exe's folder first, so copies next to ReadAloud.exe are found for both DLLs.
+# clean Windows PC may not have the VC++ redistributable (installing it needs admin). Copies go next to
+# ReadAloud.exe (for onnxruntime.dll) and, further down, next to espeak-ng.dll: NativeLibrary.Load of
+# an absolute path resolves that DLL's dependencies from its own folder and System32, not the exe's.
 Write-Host "== Visual C++ runtime ($rid, app-local)"
 $vc = (Get-Content (Join-Path $root "..\shared\models.json") -Raw | ConvertFrom-Json).vc_runtime
 $vcWheel = $vc.wheels.$rid
@@ -93,6 +94,7 @@ foreach ($f in "kokoro-v1.0.int8.onnx", "voices-v1.0.bin", "en_US-lessac-medium.
     Copy-Item (Join-Path $models $f) (Join-Path $stage "models")
 }
 Copy-Item (Join-Path $models "espeak-ng") (Join-Path $stage "models") -Recurse
+foreach ($dll in $vc.dlls) { Copy-Item (Join-Path $stage "app\$dll") (Join-Path $stage "models\espeak-ng") }
 
 Write-Host "== installer scripts"
 Copy-Item (Join-Path $root "installer\*") $stage -Exclude *.iss
