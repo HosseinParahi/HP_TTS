@@ -1,6 +1,8 @@
 <#
 .SYNOPSIS
-  Builds the ReadAloud installer: windows\dist\ReadAloud-<version>-win-<arch>.zip
+  Builds the ReadAloud installers into windows\dist\:
+    ReadAloud-Setup-<version>-win-<arch>.exe   (Inno Setup, per-user; needs ISCC)
+    ReadAloud-<version>-win-<arch>.zip         (zip + Install.cmd, no tools needed)
 
 .DESCRIPTION
   1. dotnet publish (self-contained, win-arm64 by default; -Arch x64 for Intel/AMD PCs)
@@ -12,7 +14,8 @@
 #>
 param(
     [string]$Configuration = "Release",
-    [ValidateSet("arm64", "x64")][string]$Arch = "arm64"   # only arm64 is tested so far
+    [ValidateSet("arm64", "x64")][string]$Arch = "arm64",  # only arm64 is tested so far
+    [string]$Iscc = ""                                    # path to ISCC.exe; found automatically if empty
 )
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
@@ -81,3 +84,23 @@ $mb = (Get-Item $zip).Length / 1MB
 $unpacked = (Get-ChildItem $stage -Recurse -File | Measure-Object Length -Sum).Sum / 1MB
 Write-Host ("Installer: {0}  ({1:N0} MB zipped, {2:N0} MB installed)" -f $zip, $mb, $unpacked)
 
+
+Write-Host "== setup.exe (Inno Setup)"
+if (-not $Iscc) {
+    $Iscc = @(
+        "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
+        "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+        "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
+        (Join-Path $root "tools\innosetup\ISCC.exe")
+    ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+}
+if (-not $Iscc) {
+    Write-Warning "Inno Setup (ISCC.exe) not found: skipped the setup.exe. Install it with: winget install JRSoftware.InnoSetup --scope user"
+} else {
+    $setup = Join-Path $dist "ReadAloud-Setup-$version-$rid.exe"
+    if (Test-Path $setup) { Remove-Item $setup -Force }
+    & $Iscc /Q "/DArch=$Arch" "/DAppVersion=$version" "/DSourceDir=$stage" "/DOutputDir=$dist" `
+        "/DIconFile=$(Join-Path $root 'src\ReadAloud\ReadAloud.ico')" (Join-Path $root "installer\ReadAloud.iss") | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
+    Write-Host ("Setup:     {0}  ({1:N0} MB)" -f $setup, ((Get-Item $setup).Length / 1MB))
+}
