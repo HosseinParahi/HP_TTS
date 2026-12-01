@@ -1,6 +1,6 @@
 ; ReadAloud setup (Inno Setup 6). Per-user install, no admin rights needed.
 ; Built by windows\scripts\build-installer.ps1, which stages the files and runs:
-;   ISCC /DArch=arm64|x64 /DAppVersion=1.1.0 /DSourceDir=<stage> /DOutputDir=<dist> /DIconFile=<ico> ReadAloud.iss
+;   ISCC /DArch=arm64|x64 /DAppVersion=1.1.1 /DSourceDir=<stage> /DOutputDir=<dist> /DIconFile=<ico> ReadAloud.iss
 ; <stage> holds app\ (self-contained dotnet publish for win-<Arch>) and models\ (voice models +
 ; espeak-ng for that arch).
 
@@ -8,7 +8,7 @@
   #define Arch "arm64"
 #endif
 #ifndef AppVersion
-  #define AppVersion "1.1.0"
+  #define AppVersion "1.1.1"
 #endif
 #ifndef SourceDir
   #error SourceDir must be defined (staged folder with app\ and models\)

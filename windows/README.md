@@ -26,8 +26,8 @@ No admin rights are needed and nothing is downloaded during install: the voice m
 
 | Your PC | File | Release |
 |---|---|---|
-| Windows on ARM64 (Snapdragon X and other ARM chips) | `ReadAloud-Setup-1.1.0-win-arm64.exe` | `v1.1.0-win-arm64` |
-| Windows 10/11 on Intel or AMD (x64) | `ReadAloud-Setup-1.1.0-win-x64.exe` | `v1.1.0-win-x64` |
+| Windows on ARM64 (Snapdragon X and other ARM chips) | `ReadAloud-Setup-1.1.1-win-arm64.exe` | `v1.1.1-win-arm64` |
+| Windows 10/11 on Intel or AMD (x64) | `ReadAloud-Setup-1.1.1-win-x64.exe` | `v1.1.1-win-x64` |
 
 Not sure? **Settings → System → About → System type** says "ARM-based processor" or "x64-based
 processor". An ARM64 PC can also run the x64 build under emulation, but the ARM64 build is about twice
@@ -48,14 +48,14 @@ settings and log in `%APPDATA%\ReadAloud`.
 Silent install and uninstall (for scripts):
 
 ```powershell
-ReadAloud-Setup-1.1.0-win-x64.exe /VERYSILENT /CURRENTUSER [/TASKS=startup]
+ReadAloud-Setup-1.1.1-win-x64.exe /VERYSILENT /CURRENTUSER [/TASKS=startup]
 "%LOCALAPPDATA%\Programs\ReadAloud\unins000.exe" /VERYSILENT [/REMOVESETTINGS=1]
 ```
 
 The arm64 and x64 builds are the same app (same install folder and Apps entry), so installing one
 replaces the other.
 
-**Zip alternative:** each release also has `ReadAloud-1.1.0-win-<arch>.zip`. Extract it and
+**Zip alternative:** each release also has `ReadAloud-1.1.1-win-<arch>.zip`. Extract it and
 double-click **Install.cmd** (PowerShell scripts, same per-user install). `Install.ps1 -StartWithWindows`
 opts in without asking; `-Quiet -NoLaunch -InstallDir D:\Apps\ReadAloud` installs unattended to a
 custom folder. Uninstall with `Uninstall.cmd` in the install folder (`Uninstall.ps1 -KeepSettings`

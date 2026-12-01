@@ -111,3 +111,14 @@ first audio), and full end-to-end tests: the hotkey, the Settings window, the in
 `app-capture-test.ps1`. That last one selects text in real apps and presses the real hotkey. See
 [windows/README.md](../windows/README.md#tests) and
 [windows/capture-results.md](../windows/capture-results.md).
+
+### Packaging lesson: the Visual C++ runtime
+
+`onnxruntime.dll` and `espeak-ng.dll` need Microsoft's Visual C++ runtime (`msvcp140.dll`,
+`vcruntime140.dll`, `vcruntime140_1.dll`). The self-contained .NET publish doesn't include it, and a clean
+Windows PC may not have it, so 1.1.0 failed there with "Unable to load DLL espeak-ng.dll (0x8007007E)".
+The dev machine had the runtime installed, which hid the problem. Since 1.1.1 `build-installer.ps1`
+bundles it twice: next to `ReadAloud.exe` (for `onnxruntime.dll`) and next to `espeak-ng.dll`, because a
+DLL loaded by absolute path (`NativeLibrary.Load`) resolves its own dependencies from its folder and
+System32, not from the exe's folder. To check a build, list the process's loaded modules: none of these
+DLLs should come from System32.

@@ -23,8 +23,8 @@ Details are in [docs/platforms.md](docs/platforms.md).
 ## Install (Windows)
 
 1. From the [Releases](../../releases) page, download the setup.exe for your PC:
-   - **Snapdragon / ARM64:** `ReadAloud-Setup-1.1.0-win-arm64.exe` (release `v1.1.0-win-arm64`)
-   - **Intel or AMD (x64):** `ReadAloud-Setup-1.1.0-win-x64.exe` (release `v1.1.0-win-x64`)
+   - **Snapdragon / ARM64:** `ReadAloud-Setup-1.1.1-win-arm64.exe` (release `v1.1.1-win-arm64`)
+   - **Intel or AMD (x64):** `ReadAloud-Setup-1.1.1-win-x64.exe` (release `v1.1.1-win-x64`)
 2. Run it. It installs just for you and needs no admin rights.
 3. Select text anywhere and press **Ctrl+Alt+R**.
 
