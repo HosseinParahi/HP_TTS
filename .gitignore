@@ -12,3 +12,4 @@ publish/
 out/
 dist/
 models-*/
+tools/
