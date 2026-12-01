@@ -3,7 +3,7 @@
 | Platform | Status | Folder | Notes |
 |---|---|---|---|
 | Windows 11 on ARM64 (Snapdragon X) | ✅ Done | [windows/](../windows/) | C# .NET 8 WinForms tray app with ONNX Runtime on the CPU. Built and tested on an ASUS Zenbook A14 (Snapdragon X X1-26-100). |
-| Windows 10/11 x64 (Intel/AMD) | 🚧 In progress | [windows/](../windows/) | Same codebase. Build with `-Arch x64` / `-r win-x64`. Needs testing on an x64 PC and its own release (tag `v1.1.0-win-x64`). |
+| Windows 10/11 x64 (Intel/AMD) | ✅ Released (`v1.1.0-win-x64`) | [windows/](../windows/) | Same codebase, built with `-Arch x64` / `-r win-x64`. Tested under x64 emulation on the Zenbook: tokenizer parity, both voices, 72/72 unit tests, setup.exe install/hotkey read/uninstall. Not yet tried on a real Intel/AMD PC. |
 | macOS on Apple silicon (M-series) | 📝 Planned | [macos/](../macos/) | Native app, built on HP's Mac mini (`fzmacmini`) over SSH. See [macos/README.md](../macos/README.md). |
 
 ## Shared across platforms

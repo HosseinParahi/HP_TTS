@@ -9,7 +9,10 @@
   The user's settings.json and start-with-Windows entry are backed up and restored. Leaves the
   app NOT installed; reinstall afterwards if needed.
 #>
-param([string]$Setup = (Get-ChildItem (Join-Path $PSScriptRoot "..\dist\ReadAloud-Setup-*.exe") | Select-Object -First 1).FullName)
+param(
+    [ValidateSet("arm64", "x64")][string]$Arch = "arm64",   # which dist\ReadAloud-Setup-*-win-<Arch>.exe to test; or pass -Setup
+    [string]$Setup = (Get-ChildItem (Join-Path $PSScriptRoot "..\dist\ReadAloud-Setup-*-win-$Arch.exe") | Select-Object -First 1).FullName
+)
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $A = [System.Windows.Automation.AutomationElement]; $T = [System.Windows.Automation.TreeScope]
@@ -34,12 +37,21 @@ function Assert-Clean($tag, [bool]$expectData) {
 }
 # Find a window of the given process by title, then invoke a button by name (no keystrokes).
 # $pids is a scriptblock, re-evaluated each poll (setup.exe starts its wizard as a child process).
-function Find-Window([scriptblock]$pidSource, [string]$titleLike, [int]$sec = 20) {
+# With -hasButton, only a window that has a button of that name counts. The uninstaller's progress
+# window is titled "ReadAloud Uninstall" but its message boxes only "Uninstall", so those are
+# matched by their button rather than by title.
+function Find-Window([scriptblock]$pidSource, [string]$titleLike, [int]$sec = 20, [string]$hasButton = "") {
     $end = (Get-Date).AddSeconds($sec)
     while ((Get-Date) -lt $end) {
         $pids = & $pidSource
         foreach ($w in $A::RootElement.FindAll($T::Children, [System.Windows.Automation.Condition]::TrueCondition)) {
-            try { if ($pids -contains $w.Current.ProcessId -and $w.Current.Name -like $titleLike) { return $w } } catch {}
+            try {
+                if ($pids -contains $w.Current.ProcessId -and $w.Current.Name -like $titleLike) {
+                    if (-not $hasButton) { return $w }
+                    $b = $w.FindFirst($T::Descendants, (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, $hasButton)))
+                    if ($b) { return $w }
+                }
+            } catch {}
         }
         Start-Sleep -Milliseconds 300
     }
@@ -117,12 +129,12 @@ try {
     Start-Sleep -Seconds 3
 
     Start-Process $uninst | Out-Null
-    $confirm = Find-Window { Uninstaller-Pids } "ReadAloud Uninstall*"
+    $confirm = Find-Window { Uninstaller-Pids } "*Uninstall*" 20 "Yes"
     Invoke-Button $confirm "Yes"         # "Are you sure you want to remove ReadAloud?"
-    $ask = Find-Window { Uninstaller-Pids } "ReadAloud Uninstall*" 60
+    $ask = Find-Window { Uninstaller-Pids } "*Uninstall*" 60 "Yes"
     Invoke-Button $ask "Yes"             # "Also remove your ReadAloud settings and log?"
     for ($i = 0; $i -lt 40 -and (Uninstaller-Pids).Count -gt 0; $i++) {
-        try { $done = Find-Window { Uninstaller-Pids } "ReadAloud Uninstall*" 1; Invoke-Button $done "OK" 2 } catch {}
+        try { $done = Find-Window { Uninstaller-Pids } "*Uninstall*" 1 "OK"; Invoke-Button $done "OK" 2 } catch {}
         Start-Sleep -Milliseconds 500
     }
     for ($i = 0; $i -lt 20 -and (Test-Path $appDir); $i++) { Start-Sleep -Milliseconds 500 }

@@ -19,45 +19,47 @@ sent to the cloud.
   `phonemizer` + `kokoro-onnx` tokenizer, and its tokens match the Python output exactly on the
   parity set. There's no Python at runtime.
 
-## Install (for HP)
+## Install
 
-You need a Windows on ARM64 PC (Snapdragon). No admin rights are needed and nothing is downloaded
-during install: the voice models are inside the zip.
+Download the setup.exe for your PC from the [GitHub releases](https://github.com/HosseinParahi/HP_TTS/releases).
+No admin rights are needed and nothing is downloaded during install: the voice models are inside.
 
-1. Get `ReadAloud-1.0.0-win-arm64.zip` (about 225 MB). Either build it with
-   `.\scripts\build-installer.ps1`, which writes it to `windows\dist\`, or copy it from someone who has.
-2. Right-click the zip, choose **Extract All…**, and open the extracted folder.
-3. Double-click **Install.cmd**.
-   - It installs to `%LOCALAPPDATA%\Programs\ReadAloud` (about 410 MB) and adds a **ReadAloud**
-     Start menu shortcut.
-   - It asks *"Start ReadAloud automatically when you sign in?"*. The default is no. You can change
-     this later in Settings.
-   - Then it starts ReadAloud. A tray tip explains the hotkey.
-4. Select text in any app and press **Ctrl+Alt+R**. Press it again to stop. Right-click the tray
+| Your PC | File | Release |
+|---|---|---|
+| Windows on ARM64 (Snapdragon X and other ARM chips) | `ReadAloud-Setup-1.1.0-win-arm64.exe` | `v1.1.0-win-arm64` |
+| Windows 10/11 on Intel or AMD (x64) | `ReadAloud-Setup-1.1.0-win-x64.exe` | `v1.1.0-win-x64` |
+
+Not sure? **Settings → System → About → System type** says "ARM-based processor" or "x64-based
+processor". An ARM64 PC can also run the x64 build under emulation, but the ARM64 build is about twice
+as fast there.
+
+1. Run the setup.exe. It installs for you only, to `%LOCALAPPDATA%\Programs\ReadAloud` (about
+   400 MB), adds a **ReadAloud** Start menu shortcut, and offers *Start ReadAloud when I sign in to
+   Windows* (off by default; you can change it later in Settings).
+2. Select text in any app and press **Ctrl+Alt+R**. Press it again to stop. Right-click the tray
    icon for **Settings…**, **Voice**, **About ReadAloud…** and **Open log**.
 
 While ReadAloud is speaking, the tray icon turns green and its tooltip says how to stop.
 
-**Uninstall:** Windows **Settings → Apps → Installed apps → ReadAloud → Uninstall**, or run
-`Uninstall.cmd` in the install folder. Uninstalling removes:
+**Uninstall:** Windows **Settings → Apps → Installed apps → ReadAloud → Uninstall**. It removes the
+app, the Start menu shortcut and the start-at-sign-in entry, and asks whether to also remove your
+settings and log in `%APPDATA%\ReadAloud`.
 
-- the app
-- the Start menu shortcut
-- the start-at-sign-in entry
-- the Settings → Apps entry
-- your settings and log in `%APPDATA%\ReadAloud`. To keep them, run `Uninstall.ps1 -KeepSettings`
-  instead.
-
-Installer options, if you run `Install.ps1` from PowerShell:
+Silent install and uninstall (for scripts):
 
 ```powershell
-.\Install.ps1 -StartWithWindows                                  # opt in without being asked
-.\Install.ps1 -Quiet -NoLaunch -InstallDir D:\Apps\ReadAloud     # unattended, custom folder
+ReadAloud-Setup-1.1.0-win-x64.exe /VERYSILENT /CURRENTUSER [/TASKS=startup]
+"%LOCALAPPDATA%\Programs\ReadAloud\unins000.exe" /VERYSILENT [/REMOVESETTINGS=1]
 ```
 
-The installer is a zip plus PowerShell scripts rather than an Inno Setup `setup.exe`. Installing Inno
-Setup on the build machine wasn't approved during this work. If you'd prefer a single `setup.exe`,
-it's a straightforward follow-up.
+The arm64 and x64 builds are the same app (same install folder and Apps entry), so installing one
+replaces the other.
+
+**Zip alternative:** each release also has `ReadAloud-1.1.0-win-<arch>.zip`. Extract it and
+double-click **Install.cmd** (PowerShell scripts, same per-user install). `Install.ps1 -StartWithWindows`
+opts in without asking; `-Quiet -NoLaunch -InstallDir D:\Apps\ReadAloud` installs unattended to a
+custom folder. Uninstall with `Uninstall.cmd` in the install folder (`Uninstall.ps1 -KeepSettings`
+keeps your settings).
 
 ## Build
 
@@ -86,11 +88,28 @@ dotnet publish src\ReadAloud\ReadAloud.csproj -c Release -r win-arm64 --self-con
 ```
 
 The projects default to `win-arm64`. For Intel/AMD PCs pass `-r win-x64` here, or `-Arch x64` to the
-scripts. The x64 build is not tested yet; see [docs/platforms.md](../docs/platforms.md).
+scripts. The x64 build is tested under emulation on the Snapdragon Zenbook; see
+[docs/platforms.md](../docs/platforms.md).
 
 ```powershell
 .\scripts\build-installer.ps1 -Arch x64
 ```
+
+Notes for x64:
+
+- Don't pass `-r` to `dotnet build ReadAloud.sln` (error NETSDK1134). Use
+  `dotnet build ReadAloud.sln -c Release -p:RuntimeIdentifier=win-x64`, or `-r win-x64` on a single
+  project.
+- The ARM64 SDK cross-builds x64 fine. To *run* the x64 unit tests on an ARM64 PC you need an x64 .NET
+  SDK, which installs per-user without admin:
+  `dotnet-install.ps1 -Channel 8.0 -Architecture x64 -InstallDir $env:LOCALAPPDATA\Microsoft\dotnet-x64`,
+  then `& $env:LOCALAPPDATA\Microsoft\dotnet-x64\dotnet.exe test tests -c Release -r win-x64`.
+- The end-to-end scripts take `-Arch x64` to test the x64 dev build, and `test-setup.ps1 -Arch x64`
+  tests the x64 setup.exe.
+- Under emulation on the Snapdragon, Kokoro's time to first audio is about 2 s (vs about 1 s native),
+  so `--selftest --voice kokoro` can trip its 2 s limit there. That's emulation, not the build.
+- From Linux (for example a cloud agent), `scripts/linux-build-check.sh x64` compiles the app and tests
+  for x64. It can't run them, and it can't build the setup.exe (Inno Setup needs Windows).
 
 ## Get the models
 

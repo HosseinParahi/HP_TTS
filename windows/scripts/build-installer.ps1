@@ -14,7 +14,7 @@
 #>
 param(
     [string]$Configuration = "Release",
-    [ValidateSet("arm64", "x64")][string]$Arch = "arm64",  # only arm64 is tested so far
+    [ValidateSet("arm64", "x64")][string]$Arch = "arm64",  # x64 tested under emulation on ARM64
     [string]$Iscc = ""                                    # path to ISCC.exe; found automatically if empty
 )
 $ErrorActionPreference = "Stop"

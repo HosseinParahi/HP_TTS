@@ -15,15 +15,16 @@ The voices run entirely on your own computer, so nothing is sent to the cloud.
 | Platform | Status |
 |---|---|
 | Windows 11 on ARM64 (Snapdragon X) | ✅ Available |
-| Windows x64 (Intel/AMD) | 🚧 In progress |
+| Windows x64 (Intel/AMD) | ✅ Released (tested under emulation) |
 | macOS on Apple silicon | 📝 Planned |
 
 Details are in [docs/platforms.md](docs/platforms.md).
 
-## Install (Windows on ARM64)
+## Install (Windows)
 
-1. Download the latest Windows ARM64 release from the
-   [Releases](../../releases) page.
+1. From the [Releases](../../releases) page, download the setup.exe for your PC:
+   - **Snapdragon / ARM64:** `ReadAloud-Setup-1.1.0-win-arm64.exe` (release `v1.1.0-win-arm64`)
+   - **Intel or AMD (x64):** `ReadAloud-Setup-1.1.0-win-x64.exe` (release `v1.1.0-win-x64`)
 2. Run it. It installs just for you and needs no admin rights.
 3. Select text anywhere and press **Ctrl+Alt+R**.
 
