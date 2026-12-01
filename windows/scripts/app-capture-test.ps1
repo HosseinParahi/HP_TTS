@@ -19,7 +19,8 @@
 #>
 param(
     [string[]]$Apps = @("Notepad", "Edge", "Chrome", "Chrome-LongHold", "EdgePdf", "VSCode", "Word", "Explorer", "Terminal", "Console"),
-    [string]$Exe = (Join-Path $PSScriptRoot "..\src\ReadAloud\bin\Release\net8.0-windows\win-arm64\ReadAloud.exe"),
+    [ValidateSet("arm64", "x64")][string]$Arch = "arm64",   # which dev build to test; or pass -Exe
+    [string]$Exe = (Join-Path $PSScriptRoot "..\src\ReadAloud\bin\Release\net8.0-windows\win-$Arch\ReadAloud.exe"),
     [string]$Results = (Join-Path $PSScriptRoot "..\capture-results.md"),
     [switch]$Fresh,
     [string]$ShotDir   # if set, saves a screenshot of each test window just before the hotkey
