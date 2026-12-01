@@ -6,7 +6,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWindowsForms>true</UseWindowsForms>
     <UseWPF>true</UseWPF>
-    <RuntimeIdentifier>win-arm64</RuntimeIdentifier>
+    <!-- arm64 by default; build x64 with -r win-x64 (scripts take -Arch x64) -->
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-arm64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
@@ -23,8 +24,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\ReadAloud\ReadAloud.csproj" />
-    <ProjectReference Include="..\..\src\ReadAloud.Core\ReadAloud.Core.csproj" />
+    <ProjectReference Include="..\src\ReadAloud\ReadAloud.csproj" />
+    <ProjectReference Include="..\src\ReadAloud.Core\ReadAloud.Core.csproj" />
   </ItemGroup>
 
 </Project>

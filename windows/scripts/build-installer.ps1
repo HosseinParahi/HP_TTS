@@ -1,16 +1,19 @@
 <#
 .SYNOPSIS
-  Builds the ReadAloud installer: dist\ReadAloud-<version>-win-arm64.zip
+  Builds the ReadAloud installer: windows\dist\ReadAloud-<version>-win-<arch>.zip
 
 .DESCRIPTION
-  1. dotnet publish (self-contained, win-arm64)
-  2. makes sure the models are present (scripts\fetch-models.ps1; reuses bench\models if there)
+  1. dotnet publish (self-contained, win-arm64 by default; -Arch x64 for Intel/AMD PCs)
+  2. makes sure the models are present (fetch-models.ps1 reads shared\models.json; reuses bench\models)
   3. stages app\ + models\ + Install/Uninstall scripts and zips them
 
   Models are bundled so installing needs no network (GitHub downloads can be very slow).
   To install: extract the zip and double-click Install.cmd (per-user, no admin).
 #>
-param([string]$Configuration = "Release")
+param(
+    [string]$Configuration = "Release",
+    [ValidateSet("arm64", "x64")][string]$Arch = "arm64"   # only arm64 is tested so far
+)
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
@@ -27,7 +30,8 @@ if (-not $dotnet) { throw ".NET 8 SDK not found. See README (Build)." }
 [xml]$proj = Get-Content (Join-Path $root "src\ReadAloud\ReadAloud.csproj")
 $version = ($proj.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ } | Select-Object -First 1)
 if (-not $version) { $version = "0.0.0" }
-$name = "ReadAloud-$version-win-arm64"
+$rid = "win-$Arch"
+$name = "ReadAloud-$version-$rid"
 $stage = Join-Path $dist $name
 $zip = Join-Path $dist "$name.zip"
 
@@ -35,16 +39,20 @@ if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 if (Test-Path $zip) { Remove-Item $zip -Force }
 New-Item -ItemType Directory -Force $stage | Out-Null
 
-Write-Host "== publish ($Configuration, self-contained win-arm64)"
-& $dotnet publish (Join-Path $root "src\ReadAloud\ReadAloud.csproj") -c $Configuration -r win-arm64 `
-    --self-contained true -p:DebugType=none -o (Join-Path $stage "app") | Out-Host
+Write-Host "== publish ($Configuration, self-contained $rid)"
+& $dotnet publish (Join-Path $root "src\ReadAloud\ReadAloud.csproj") -c $Configuration -r $rid `
+    --self-contained true -p:DebugType=none -o (Join-Path $stage "app") `
+    --artifacts-path (Join-Path $dist "build-$rid")   # keep self-contained build files out of src\*\bin (they break dev runs) | Out-Host
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed" }
 
 Write-Host "== models"
-$models = Join-Path $root "models"
-$copyFrom = Join-Path $root "bench\models"
-if (Test-Path $copyFrom) { & (Join-Path $PSScriptRoot "fetch-models.ps1") -Dest $models -CopyFrom $copyFrom }
-else { & (Join-Path $PSScriptRoot "fetch-models.ps1") -Dest $models }
+$repo = (Resolve-Path (Join-Path $root "..")).Path
+# arm64 uses <repo>\models (what dev builds use); other arches get their own folder because
+# the espeak-ng library is per-arch. The voice model files are the same for every arch.
+$models = if ($Arch -eq "arm64") { Join-Path $repo "models" } else { Join-Path $repo "models-$rid" }
+$copyFrom = Join-Path $repo "bench\models"
+if (Test-Path $copyFrom) { & (Join-Path $PSScriptRoot "fetch-models.ps1") -Dest $models -CopyFrom $copyFrom -Arch $Arch }
+else { & (Join-Path $PSScriptRoot "fetch-models.ps1") -Dest $models -Arch $Arch }
 New-Item -ItemType Directory (Join-Path $stage "models") | Out-Null
 foreach ($f in "kokoro-v1.0.int8.onnx", "voices-v1.0.bin", "en_US-lessac-medium.onnx", "en_US-lessac-medium.onnx.json") {
     Copy-Item (Join-Path $models $f) (Join-Path $stage "models")
@@ -52,9 +60,10 @@ foreach ($f in "kokoro-v1.0.int8.onnx", "voices-v1.0.bin", "en_US-lessac-medium.
 Copy-Item (Join-Path $models "espeak-ng") (Join-Path $stage "models") -Recurse
 
 Write-Host "== installer scripts"
-Copy-Item (Join-Path $root "installer\*") $stage
+Copy-Item (Join-Path $root "installer\*") $stage -Exclude *.iss
+Set-Content (Join-Path $stage "arch.txt") $Arch   # Install.ps1 checks this against the PC
 @"
-ReadAloud $version (Windows on ARM64)
+ReadAloud $version (Windows, $rid)
 
 Install:   double-click Install.cmd  (installs for you only, no admin needed)
            -> %LOCALAPPDATA%\Programs\ReadAloud, Start menu shortcut, optional start with Windows
@@ -71,3 +80,4 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $mb = (Get-Item $zip).Length / 1MB
 $unpacked = (Get-ChildItem $stage -Recurse -File | Measure-Object Length -Sum).Sum / 1MB
 Write-Host ("Installer: {0}  ({1:N0} MB zipped, {2:N0} MB installed)" -f $zip, $mb, $unpacked)
+

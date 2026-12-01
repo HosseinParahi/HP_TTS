@@ -1,4 +1,4 @@
-﻿
+
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.0.31903.59
@@ -11,7 +11,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ReadAloud", "src\ReadAloud\
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{26F41D0E-3B16-49CE-AEFD-72E4E67AF95E}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ReadAloud.Tests", "tests\ReadAloud.Tests\ReadAloud.Tests.csproj", "{F6E42E58-CEC2-470D-B7F1-A5737620856B}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ReadAloud.Tests", "tests\ReadAloud.Tests.csproj", "{F6E42E58-CEC2-470D-B7F1-A5737620856B}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

@@ -68,7 +68,7 @@ internal static class Program
                                             synthesize a fixed text to WAV, report time to first audio
             ReadAloud --play-test [--voice kokoro|piper]   speak the self-test text through the speakers
             ReadAloud --speak "text" [--voice ...]         speak text and exit
-            ReadAloud --parity reference.json              compare Kokoro phonemes/tokens with Python kokoro-onnx
+            ReadAloud --parity [reference.json]            compare Kokoro tokens with Python kokoro-onnx (default shared/kokoro/kokoro_reference.json)
             ReadAloud --capture-test        open Notepad, type + select text, capture it via UIA and clipboard
             """);
         return 1;
@@ -145,9 +145,20 @@ internal static class Program
         return ok;
     }
 
+    /// <summary>shared/ file next to the exe's repo (walks up from the exe, like the models folder).</summary>
+    private static string FindShared(string rel)
+    {
+        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)
+        {
+            var p = Path.Combine(d.FullName, "shared", rel);
+            if (File.Exists(p)) return p;
+        }
+        return Path.Combine("shared", rel);
+    }
+
     private static int Parity(string[] args)
     {
-        string refPath = args.Length > 1 ? args[1] : "tests/parity/kokoro_reference.json";
+        string refPath = args.Length > 1 ? args[1] : FindShared("kokoro/kokoro_reference.json");
         var models = ModelLocator.FindModelsDir();
         using var k = new KokoroEngine(Path.Combine(models, ModelLocator.KokoroModel),
             Path.Combine(models, ModelLocator.KokoroVoices), Path.Combine(models, ModelLocator.EspeakDir));

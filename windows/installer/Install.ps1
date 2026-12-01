@@ -31,9 +31,13 @@ if (-not (Test-Path (Join-Path $src "app\$exeName")) -or -not (Test-Path (Join-P
 }
 # The hardware, not this PowerShell process: an x64 PowerShell running under emulation on ARM64
 # reports X64 from RuntimeInformation.
-$cpuArch = (Get-CimInstance Win32_Processor | Select-Object -First 1).Architecture   # 12 = ARM64
-if ($cpuArch -ne 12) {
-    throw "This build of ReadAloud is for Windows on ARM64 (Snapdragon). This PC's processor architecture code is $cpuArch."
+$cpuArch = (Get-CimInstance Win32_Processor | Select-Object -First 1).Architecture   # 12 = ARM64, 9 = x64
+$pkgArch = if (Test-Path (Join-Path $src "arch.txt")) { (Get-Content (Join-Path $src "arch.txt")).Trim() } else { "arm64" }
+if ($pkgArch -eq "arm64" -and $cpuArch -ne 12) {
+    throw "This build of ReadAloud is for Windows on ARM64 (Snapdragon). Use the x64 build on this PC."
+}
+if ($pkgArch -eq "x64" -and $cpuArch -ne 9 -and $cpuArch -ne 12) {   # x64 also runs under emulation on ARM64
+    throw "This build of ReadAloud is for 64-bit Intel/AMD PCs (x64). This PC's processor architecture code is $cpuArch."
 }
 
 $InstallDir = [IO.Path]::GetFullPath($InstallDir)

@@ -1,5 +1,5 @@
 """Dump reference phonemes/tokens from the Python stack (kokoro-onnx + phonemizer)
-so the C# port can be checked for parity:  python tests/parity/make_reference.py
+so ports can be checked for parity:  bench\.venv\Scripts\python shared/kokoro/make_reference.py
 """
 import json, sys
 from pathlib import Path

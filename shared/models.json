@@ -1,0 +1,48 @@
+{
+  "comment": "Source of truth for voice models and espeak-ng. Every platform's fetch script reads this file. Models are never committed to git.",
+  "files": [
+    {
+      "name": "kokoro-v1.0.int8.onnx",
+      "url": "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.int8.onnx",
+      "size": 92361271,
+      "sha256": "6e742170d309016e5891a994e1ce1559c702a2ccd0075e67ef7157974f6406cb",
+      "license": "Apache-2.0 (Kokoro-82M)",
+      "use": "default voice model (int8, CPU)"
+    },
+    {
+      "name": "voices-v1.0.bin",
+      "url": "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin",
+      "size": 28214398,
+      "sha256": "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d",
+      "license": "Apache-2.0",
+      "use": "Kokoro voice styles (.npz of float32 [510,1,256] arrays); list in kokoro/voices.txt"
+    },
+    {
+      "name": "en_US-lessac-medium.onnx",
+      "url": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx",
+      "size": 63201294,
+      "sha256": "5efe09e69902187827af646e1a6e9d269dee769f9877d17b16b1b46eeaaf019f",
+      "license": "MIT (check the voice's model card)",
+      "use": "Piper fast voice"
+    },
+    {
+      "name": "en_US-lessac-medium.onnx.json",
+      "url": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx.json",
+      "size": 4885,
+      "sha256": "efe19c417bed055f2d69908248c6ba650fa135bc868b0e6abb3da181dab690a0",
+      "license": "MIT",
+      "use": "Piper voice config (phoneme_id_map, sample rate, scales)"
+    }
+  ],
+  "espeak_ng": {
+    "comment": "Native espeak-ng library + espeak-ng-data, taken from the espeakng-loader wheel on PyPI (GPL-3.0, loaded at runtime). Files inside the wheel: espeakng_loader/<library> and espeakng_loader/espeak-ng-data/.",
+    "package": "espeakng-loader",
+    "version": "0.2.4",
+    "wheels": {
+      "win-arm64": { "file": "espeakng_loader-0.2.4-py3-none-win_arm64.whl", "sha256": "d7a2928843eaeb2df82f99a370f44e8a630f59b02f9b0d1f168a03c4eeb76b89", "library": "espeak-ng.dll" },
+      "win-x64": { "file": "espeakng_loader-0.2.4-py3-none-win_amd64.whl", "sha256": "41f1e08ac9deda2efd1ea9de0b81dab9f5ae3c4b24284f76533d0a7b1dd7abd7", "library": "espeak-ng.dll" },
+      "macos-arm64": { "file": "espeakng_loader-0.2.4-py3-none-macosx_11_0_arm64.whl", "sha256": "d27cdca31112226e7299d8562e889d3e38a1e48055c9ee381b45d669072ee59f", "library": "libespeak-ng.dylib" },
+      "macos-x64": { "file": "espeakng_loader-0.2.4-py3-none-macosx_10_12_x86_64.whl", "sha256": "b77477ae2ddf62a748e04e49714eabb2f3a24f344166200b00539083bd669904", "library": "libespeak-ng.dylib" }
+    }
+  }
+}

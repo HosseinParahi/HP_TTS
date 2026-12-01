@@ -54,6 +54,10 @@ if (Test-Path $log) { Remove-Item $log }
 $clipSaved = New-Object System.Windows.Forms.DataObject
 $clipNow = [System.Windows.Forms.Clipboard]::GetDataObject()
 if ($clipNow) { foreach ($f in $clipNow.GetFormats($false)) { try { $d = $clipNow.GetData($f, $false); if ($d) { $clipSaved.SetData($f, $false, $d) } } catch {} } }
+# Saving settings also rewrites the start-with-Windows (Run) entry to this exe when it is on;
+# remember it so the user's real entry is put back afterwards.
+$runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+$runSaved = (Get-ItemProperty $runKey -ErrorAction SilentlyContinue).ReadAloud
 $app = Start-Process $Exe -ArgumentList "--settings" -PassThru
 try {
     Check "voice ready" ([bool](Wait-Log "voice ready" 30)) ""
@@ -119,6 +123,8 @@ try {
     [void][K3]::PostMessage($hwnd, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
 }
 finally {
+    if ($runSaved) { Set-ItemProperty $runKey -Name ReadAloud -Value $runSaved }
+    elseif ((Get-ItemProperty $runKey -ErrorAction SilentlyContinue).ReadAloud) { Remove-ItemProperty $runKey -Name ReadAloud }
     if ($clipSaved.GetFormats().Count -gt 0) { [System.Windows.Forms.Clipboard]::SetDataObject($clipSaved, $true) } else { [System.Windows.Forms.Clipboard]::Clear() }
     Start-Sleep -Milliseconds 500
     if (-not $app.HasExited) { $app | Stop-Process -Force }

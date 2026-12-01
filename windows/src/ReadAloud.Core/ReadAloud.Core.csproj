@@ -5,7 +5,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <RuntimeIdentifier>win-arm64</RuntimeIdentifier>
+    <!-- arm64 by default; build x64 with -r win-x64 (scripts take -Arch x64) -->
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-arm64</RuntimeIdentifier>
   </PropertyGroup>
 
   <ItemGroup>
@@ -13,7 +14,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="kokoro_vocab.json" LogicalName="kokoro_vocab.json" />
+    <!-- shared/ is the source of truth for the vocabulary -->
+    <EmbeddedResource Include="..\..\..\shared\kokoro\kokoro_vocab.json" LogicalName="kokoro_vocab.json" Link="kokoro_vocab.json" />
   </ItemGroup>
 
 </Project>
