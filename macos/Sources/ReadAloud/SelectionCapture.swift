@@ -61,6 +61,7 @@ enum SelectionCapture {
     static func capture(hotkey: KeyCombo?) throws -> Result {
         guard isTrusted else { throw Failure.noPermission }
         guard let app = frontmostApp() else { throw Failure.noText(app: "the front app") }
+        Log.write("capture: front app \(app.bundleIdentifier ?? "?") pid \(app.processIdentifier), copy-first \(prefersCopy(app))")
         let name = app.localizedName ?? app.bundleIdentifier ?? "the front app"
         let methods: [(String, () -> String?)] = prefersCopy(app)
             ? [("copy", { copySelection(hotkey: hotkey) }), ("accessibility", { axSelectedText(pid: app.processIdentifier) })]

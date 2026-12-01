@@ -77,6 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func hotkeyPressed() {
+        Log.write("hotkey pressed (speaking: \(speaker.isSpeaking))")
         if speaker.isSpeaking { speaker.stop(); return }
         readSelection(fromHotkey: true)
     }

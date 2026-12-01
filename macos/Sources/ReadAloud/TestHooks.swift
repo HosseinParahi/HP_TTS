@@ -100,6 +100,8 @@ final class TestHooks {
     func launched(_ app: AppDelegate) {
         self.app = app
         report["accessibility"] = SelectionCapture.isTrusted
+        report["post_event_access"] = CGPreflightPostEventAccess()
+        report["listen_event_access"] = CGPreflightListenEventAccess()
         switch mode {
         case .checkHotkey: checkHotkeys()
         case .holdHotkey: holdHotkey()
@@ -183,7 +185,7 @@ final class TestHooks {
     }
 
     private func isOurWindowFront() -> Bool {
-        NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier
+        SelectionCapture.frontmostApp()?.processIdentifier == ProcessInfo.processInfo.processIdentifier
             && window?.isKeyWindow == true
     }
 

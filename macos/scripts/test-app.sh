@@ -57,7 +57,7 @@ fi
 # 4. Real apps: TextEdit, Safari, Chrome, Brave, Firefox, VS Code (throwaway profiles), Terminal (Accessibility only).
 if [[ " $* " == *" --apps "* ]]; then
   settings "$T/apps" kokoro 109 6656
-  run apps "$T/apps" --app-capture
+  run apps "$T/apps" --app-capture ${APPS:+--apps "$APPS"}
   check apps "d['ok']"
   /usr/bin/python3 -c "
 import json

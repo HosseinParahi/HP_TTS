@@ -38,6 +38,9 @@ final class AppCaptureTest {
         Target(name: "Terminal", bundle: "com.apple.Terminal", kind: .terminal),
     ]
 
+    /// Only run when named in --apps (see the skip reason in run()).
+    static let optIn: Set<String> = ["Firefox", "VS Code"]
+
     private let hotkey: KeyCombo
     private let only: Set<String>?
     var waitCapture: (() -> Result<SelectionCapture.Result, Error>?)!  // set by TestHooks
@@ -54,6 +57,10 @@ final class AppCaptureTest {
         try? FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: work) }
         for t in Self.targets where only == nil || only!.contains(t.name.lowercased().replacingOccurrences(of: " ", with: "")) {
+            if only == nil && Self.optIn.contains(t.name) {
+                results.append(["app": t.name, "skipped": "opt-in: a separate test instance never opened a window on the Mac mini (2026-12-01); run with APPS=\(t.name.lowercased().replacingOccurrences(of: " ", with: ""))"])
+                continue
+            }
             let pbBefore = main { SelectionCapture.snapshot(NSPasteboard.general) }
             var r = runOne(t)
             r["pasteboard_restored"] = main { TestHooks.same(pbBefore, SelectionCapture.snapshot(NSPasteboard.general)) }
@@ -119,7 +126,13 @@ final class AppCaptureTest {
         } else {
             NSWorkspace.shared.open([file], withApplicationAt: appURL, configuration: cfg, completionHandler: done)
         }
-        _ = sem.wait(timeout: .now() + 20)
+        // A first launch with a fresh profile can be slow (Firefox took over 20 s).
+        _ = sem.wait(timeout: .now() + 60)
+        if launched == nil {
+            // The completion never came: adopt the instance we started, so it is still cleaned up.
+            launched = NSRunningApplication.runningApplications(withBundleIdentifier: t.bundle)
+                .first { !runningBefore.contains($0.processIdentifier) }
+        }
         guard let app = launched else { r["ok"] = false; r["error"] = "launch failed"; return r }
         let pid = app.processIdentifier
         let weStartedIt = !runningBefore.contains(pid)
@@ -133,20 +146,24 @@ final class AppCaptureTest {
         }
 
         // Wait for our window to be focused.
-        let ready = waitFor(25) { [self] in
+        let ready = waitFor(60) { [self] in
             _ = main { app.activate() }
             return focusedApp() == pid && (focusedWindowTitle(pid)?.contains(t.kind == .browser ? marker : tag) ?? false)
         }
         guard ready else {
             r["ok"] = false
-            r["error"] = "our window never came to the front (focused: \(focusedApp().map(String.init) ?? "?") \(focusedWindowTitle(pid) ?? "-"))"
+            r["error"] = "our window never came to the front (focused pid \(focusedApp().map(String.init) ?? "?"), ours \(pid), our windows: \(windowTitles(pid)))"
             return r
         }
         usleep(800_000) // let the page/document settle
 
         // Select the sentence.
         switch t.kind {
-        case .browser: break // the page selects it itself
+        case .browser:
+            // The page selects the sentence itself; make sure the page, not the address bar, has focus
+            // (Safari sometimes leaves focus in the address bar for file:// URLs).
+            focusWebArea(pid: pid)
+            usleep(300_000)
         case .textEdit:
             if !axSelect(pid: pid, text: sentence) { r["ok"] = false; r["error"] = "could not select via Accessibility"; return r }
         case .vscode:
@@ -208,6 +225,17 @@ final class AppCaptureTest {
         return t as? String
     }
 
+    private func windowTitles(_ pid: pid_t) -> [String] {
+        let a = AXUIElementCreateApplication(pid)
+        var ws: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(a, kAXWindowsAttribute as CFString, &ws) == .success, let wins = ws as? [AXUIElement] else { return [] }
+        return wins.map { w in
+            var t: CFTypeRef?
+            AXUIElementCopyAttributeValue(w, kAXTitleAttribute as CFString, &t)
+            return t as? String ?? "?"
+        }
+    }
+
     private func isOurs(_ pid: pid_t, _ tag: String) -> Bool {
         focusedApp() == pid && (focusedWindowTitle(pid)?.contains(tag) ?? false)
     }
@@ -219,6 +247,26 @@ final class AppCaptureTest {
             e?.flags = flags
             e?.post(tap: .cghidEventTap)
             usleep(20_000)
+        }
+    }
+
+    private func focusWebArea(pid: pid_t) {
+        guard let w = focusedWindow(pid) else { return }
+        var queue: [AXUIElement] = [w]
+        var seen = 0
+        while !queue.isEmpty && seen < 400 {
+            let el = queue.removeFirst()
+            seen += 1
+            var role: CFTypeRef?
+            AXUIElementCopyAttributeValue(el, kAXRoleAttribute as CFString, &role)
+            if (role as? String) == "AXWebArea" {
+                AXUIElementSetAttributeValue(el, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+                return
+            }
+            var kids: CFTypeRef?
+            if AXUIElementCopyAttributeValue(el, kAXChildrenAttribute as CFString, &kids) == .success, let k = kids as? [AXUIElement] {
+                queue += k
+            }
         }
     }
 

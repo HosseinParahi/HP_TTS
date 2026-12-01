@@ -16,7 +16,7 @@ The voices run entirely on your own computer, so nothing is sent to the cloud.
 |---|---|
 | Windows 11 on ARM64 (Snapdragon X) | ✅ Available |
 | Windows x64 (Intel/AMD) | 🚧 In progress |
-| macOS on Apple silicon | 🚧 Built, testing |
+| macOS on Apple silicon | ✅ Built and tested |
 
 Details are in [docs/platforms.md](docs/platforms.md).
 

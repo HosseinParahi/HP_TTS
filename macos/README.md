@@ -78,10 +78,12 @@ scripts/build-app.sh           # -> dist/ReadAloud.app and dist/ReadAloud-1.0.0-
 1.32.0 comes from the official `Microsoft.ML.OnnxRuntime` NuGet package (osx-arm64), espeak-ng from the
 `espeakng-loader` 0.2.4 wheel listed in `shared/models.json`. Neither is committed.
 
-`build-app.sh` signs with the first Apple Development / Developer ID identity in the keychain. Over SSH
-the login keychain is locked, so it falls back to ad-hoc signing; then macOS treats every rebuild as a
-new app and Accessibility has to be granted again. Run it once from a local Terminal (or
-`security unlock-keychain` first) to get a stable signature.
+`build-app.sh` signs with the first Apple Development / Developer ID identity in the login keychain.
+Over SSH the login keychain is locked, so it falls back to a self-signed **ReadAloud Local Dev** identity
+kept in its own keychain file (`~/.readaloud-signing/`, made once by `scripts/make-dev-cert.sh`; your
+login keychain and keychain search list are not touched). That signature stays the same from build to
+build, so macOS keeps the Accessibility permission across rebuilds. Without either it signs ad-hoc, and
+Accessibility has to be granted again after every rebuild. None of these are notarized.
 
 ### Layout
 
@@ -95,7 +97,7 @@ macos/
     ReadAloudCLI/     readaloud-cli: parity / synth / bench
     COnnxRuntime/, CEspeak/   C module maps for the native libraries
   Tests/              XCTest
-  scripts/            fetch-deps.sh, build-app.sh, test-app.sh
+  scripts/            fetch-deps.sh, build-app.sh, test-app.sh, make-dev-cert.sh
   bench/              mac_bench.py (ONNX CPU vs Core ML) and RESULTS.md
 ```
 
@@ -106,7 +108,7 @@ macos/
 | Unit | `swift test` | tokenizer parity, both voices synthesize, sentence splitting, phoneme batching, hotkey rules, settings |
 | Parity | `.build/release/readaloud-cli parity` | 10/10 sentences match `shared/kokoro/kokoro_reference.json` |
 | Speed | `.build/release/readaloud-cli bench --voice kokoro` | time to first audio, RTF, memory |
-| App | `scripts/test-app.sh` | runs the built `.app` in its test modes (below) |
+| App | `scripts/test-app.sh [--no-sound] [--apps] [--e2e]` | runs the built `.app` in its test modes (below) |
 
 `test-app.sh` uses a temporary settings folder, so HP's settings are never touched, and runs:
 
@@ -114,11 +116,37 @@ macos/
   instance (`--hold-hotkey`), which must be reported as taken by another app.
 - `--selftest` for Kokoro and Piper: loads the voice and speaks a paragraph through `AVAudioEngine`;
   reports time to first audio. (This plays sound.)
-- `--e2e` (needs Accessibility granted to the built app): opens its own test window, selects a
-  sentence, sends the real hotkey through the system, checks the captured text, waits for speech, sends
-  the hotkey again to stop, then checks the ⌘C path and that the pasteboard is unchanged. It sends keys
-  only while its own window is frontmost and key.
+- `--apps` (needs Accessibility granted to the built app): **real apps**. For each app it opens a
+  document with a unique sentence, selects it, presses the real hotkey and checks what ReadAloud
+  captured and that the pasteboard is unchanged afterwards. Speech is muted in this mode.
+  - Chrome, Brave (and opt-in Firefox, VS Code) run as separate instances with throwaway profiles, so
+    your own windows and tabs are never touched; they are quit by PID afterwards.
+  - TextEdit and Safari are only tested when they aren't already running.
+  - Terminal: one new window, selection set and read through Accessibility only; no key is ever sent to
+    a terminal. The window is closed with its close button.
+  - Keys are only sent after checking, through Accessibility, that the focused window belongs to the
+    process the test started and carries the test's marker.
+  - `APPS=firefox,vscode scripts/test-app.sh --no-sound --apps` runs only the named apps.
+- `--e2e`: the same flow in a window ReadAloud opens itself, plus speak-and-stop with the hotkey. macOS
+  doesn't let a background menu-bar app take keyboard focus from the app in front, so this test refuses
+  to send keys (and fails) when another app keeps focus; `--apps` is the reliable end-to-end test.
 
-Results from 2026-12-01 (Mac mini M4, macOS 27.3): unit tests 6/6, parity 10/10, hotkey checks as
-expected (⌘Space, ⇧⌘3, R, ⇧R refused; ⌘C warned; a shortcut held by another app refused), self-test
-first audio Kokoro 0.39 s, Piper 0.12 s.
+### Results (2026-12-01, Mac mini M4, macOS 27.3)
+
+| Check | Result |
+|---|---|
+| Unit tests | 6/6 pass |
+| Tokenizer parity | 10/10 sentences |
+| Hotkey checks | ⌘Space, ⇧⌘3, R, ⇧R refused; ⌘C warned; a shortcut held by another app refused; ⌃⌥R and ⌃⌥⌘Y free |
+| Self-test, first audio | Kokoro 0.39 s, Piper 0.12 s |
+| TextEdit | ✅ Accessibility |
+| Safari | ✅ ⌘C fallback (Safari's web area doesn't return `AXSelectedText`) |
+| Chrome | ✅ ⌘C |
+| Brave | ✅ ⌘C |
+| Terminal | ✅ Accessibility |
+| Firefox, VS Code | ⚠️ not automated: a separate test instance launched from the test never opened a window on the Mac mini. Both use the same ⌘C path as Chrome/Brave; check by hand. |
+| Pasteboard restored | ✅ after every app |
+
+Bug found by these tests and fixed: `NSWorkspace.frontmostApplication` read off the main thread is
+stale, so capture looked at the wrong app (it reported System Settings while another app was in front).
+Capture now asks Accessibility for the focused application.

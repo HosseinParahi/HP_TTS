@@ -52,7 +52,7 @@ scripts/fetch-deps.sh                        # models -> ../models, ONNX Runtime
 swift test                                   # unit tests incl. tokenizer parity
 .build/debug/readaloud-cli parity            # 10/10 vs shared/kokoro/kokoro_reference.json
 scripts/build-app.sh                         # -> dist/ReadAloud.app + .dmg
-scripts/test-app.sh [--no-sound] [--e2e]     # app test modes, throwaway settings folder
+scripts/test-app.sh --apps                  # hotkey checks, speaking, real-app capture
 ```
 
 Over SSH the keychain is locked, so `build-app.sh` signs ad-hoc and every rebuild needs Accessibility
