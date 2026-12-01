@@ -19,45 +19,57 @@ sent to the cloud.
   `phonemizer` + `kokoro-onnx` tokenizer, and its tokens match the Python output exactly on the
   parity set. There's no Python at runtime.
 
-## Install (for HP)
+## Install
 
-You need a Windows on ARM64 PC (Snapdragon). No admin rights are needed and nothing is downloaded
-during install: the voice models are inside the zip.
+You need Windows 11 on ARM64 (Snapdragon). No admin rights are needed and nothing is downloaded during
+install: the voice models and the .NET runtime are included.
 
-1. Get `ReadAloud-1.0.0-win-arm64.zip` (about 225 MB). Either build it with
-   `.\scripts\build-installer.ps1`, which writes it to `windows\dist\`, or copy it from someone who has.
-2. Right-click the zip, choose **Extract All…**, and open the extracted folder.
-3. Double-click **Install.cmd**.
-   - It installs to `%LOCALAPPDATA%\Programs\ReadAloud` (about 410 MB) and adds a **ReadAloud**
-     Start menu shortcut.
-   - It asks *"Start ReadAloud automatically when you sign in?"*. The default is no. You can change
-     this later in Settings.
-   - Then it starts ReadAloud. A tray tip explains the hotkey.
+### setup.exe (recommended)
+
+1. Download `ReadAloud-Setup-1.1.0-win-arm64.exe` (189 MB) from the
+   [v1.1.0-win-arm64 release](https://github.com/HosseinParahi/HP_TTS/releases/tag/v1.1.0-win-arm64)
+   and run it.
+   - The installer isn't code-signed yet, so Windows SmartScreen may say "Windows protected your PC".
+     Click **More info → Run anyway**.
+2. It installs just for you, in `%LOCALAPPDATA%\Programs\ReadAloud` (about 410 MB), and adds a
+   **ReadAloud** Start menu shortcut. Optionally tick **Start ReadAloud when I sign in to Windows**.
+3. On the last page, leave **Start ReadAloud now** ticked. A tray tip explains the hotkey.
 4. Select text in any app and press **Ctrl+Alt+R**. Press it again to stop. Right-click the tray
    icon for **Settings…**, **Voice**, **About ReadAloud…** and **Open log**.
 
 While ReadAloud is speaking, the tray icon turns green and its tooltip says how to stop.
 
-**Uninstall:** Windows **Settings → Apps → Installed apps → ReadAloud → Uninstall**, or run
-`Uninstall.cmd` in the install folder. Uninstalling removes:
+**Uninstall:** Windows **Settings → Apps → Installed apps → ReadAloud → Uninstall**. This removes:
 
 - the app
 - the Start menu shortcut
 - the start-at-sign-in entry
-- the Settings → Apps entry
-- your settings and log in `%APPDATA%\ReadAloud`. To keep them, run `Uninstall.ps1 -KeepSettings`
-  instead.
 
-Installer options, if you run `Install.ps1` from PowerShell:
+It then asks whether to remove your settings and log in `%APPDATA%\ReadAloud` too.
+
+**Unattended install:**
+
+```powershell
+ReadAloud-Setup-1.1.0-win-arm64.exe /VERYSILENT /CURRENTUSER /TASKS=startup   # omit /TASKS to skip start at sign-in
+"$env:LOCALAPPDATA\Programs\ReadAloud\unins000.exe" /VERYSILENT /REMOVESETTINGS=1
+```
+
+### Zip (alternative)
+
+1. Download `ReadAloud-1.1.0-win-arm64.zip` (225 MB) from the same release.
+2. Extract it and double-click **Install.cmd**. It asks about start at sign-in, then starts
+   ReadAloud.
+3. To uninstall, use Settings → Apps, or run `Uninstall.cmd` in the install folder. To keep your
+   settings, run `Uninstall.ps1 -KeepSettings` instead.
+
+Options, if you run `Install.ps1` from PowerShell:
 
 ```powershell
 .\Install.ps1 -StartWithWindows                                  # opt in without being asked
 .\Install.ps1 -Quiet -NoLaunch -InstallDir D:\Apps\ReadAloud     # unattended, custom folder
 ```
 
-The installer is a zip plus PowerShell scripts rather than an Inno Setup `setup.exe`. Installing Inno
-Setup on the build machine wasn't approved during this work. If you'd prefer a single `setup.exe`,
-it's a straightforward follow-up.
+To build both installers yourself, see [docs/releasing.md](../docs/releasing.md).
 
 ## Build
 
