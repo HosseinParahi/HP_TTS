@@ -1,0 +1,8 @@
+.build/
+vendor/
+bench/.venv/
+bench/out/
+bench/coreml_cache/
+bench/bench.log
+*.app
+dist/

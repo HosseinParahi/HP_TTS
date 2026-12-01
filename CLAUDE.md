@@ -11,7 +11,7 @@ cloud. One product, built natively per platform.
 | Folder | What goes there |
 |---|---|
 | `windows/` | The Windows app: one C# .NET 8 codebase for arm64 and x64. `src/` (ReadAloud tray app + ReadAloud.Core TTS library), `tests/` (xUnit), `installer/` (zip installer scripts + Inno Setup `.iss`), `scripts/` (fetch models, build installer, end-to-end tests), `capture-results.md`. Never copy code into a separate x64 folder: use `-Arch x64` / `-r win-x64`. |
-| `macos/` | The macOS app (planned). Built on HP's Mac mini. |
+| `macos/` | The macOS app: Swift package (`ReadAloudCore` TTS library, `ReadAloud` menu-bar app, `readaloud-cli`), `scripts/` (fetch-deps, build-app, test-app), `bench/` (ONNX CPU vs Core ML). Built on HP's Mac mini. |
 | `shared/` | **Source of truth** for anything that isn't OS-specific: `models.json` (model URLs, sizes, SHA-256s, espeak-ng wheel per OS/arch), `texts.json` (test texts), `kokoro/` (vocabulary, parity reference, voice list). |
 | `bench/` | The NPU vs CPU benchmark (Python). Keep it as is. |
 | `docs/` | `architecture.md` (how capture, the hotkey and TTS work, plus lessons learned), `platforms.md` (status), `releasing.md`. |
@@ -42,7 +42,22 @@ $exe = "src\ReadAloud\bin\Release\net8.0-windows\win-arm64\ReadAloud.exe"
 
 ### macOS
 
-Work happens on HP's Mac mini over SSH from the Zenbook: `ssh fzmacmini`. See `macos/README.md`.
+Work happens on HP's Mac mini over SSH from the Zenbook: `ssh fzmacmini` (if Tailscale is down, the LAN
+address works: `ssh -o HostName=192.168.0.153 -o HostKeyAlias=firoozs-mac-mini-1.tail94dae0.ts.net fzmacmini`).
+The clone is `~/Github/Personal/HP_TTS`. Homebrew is not on the non-login PATH; nothing here needs it.
+
+```bash
+cd macos
+scripts/fetch-deps.sh                        # models -> ../models, ONNX Runtime + espeak-ng -> vendor/
+swift test                                   # unit tests incl. tokenizer parity
+.build/debug/readaloud-cli parity            # 10/10 vs shared/kokoro/kokoro_reference.json
+scripts/build-app.sh                         # -> dist/ReadAloud.app + .dmg
+scripts/test-app.sh --apps                  # hotkey checks, speaking, real-app capture
+```
+
+Over SSH the keychain is locked, so `build-app.sh` signs ad-hoc and every rebuild needs Accessibility
+granted again. Launch GUI test runs with `open` (as `test-app.sh` does), never by executing the binary
+directly, so macOS attributes permissions to ReadAloud. See `macos/README.md`.
 
 ## Rules (must follow)
 

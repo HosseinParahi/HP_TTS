@@ -4,7 +4,7 @@
 |---|---|---|---|
 | Windows 11 on ARM64 (Snapdragon X) | ✅ Released: [v1.1.0-win-arm64](https://github.com/HosseinParahi/HP_TTS/releases/tag/v1.1.0-win-arm64) | [windows/](../windows/) | C# .NET 8 WinForms tray app with ONNX Runtime on the CPU. Built and tested on an ASUS Zenbook A14 (Snapdragon X X1-26-100). |
 | Windows 10/11 x64 (Intel/AMD) | 🚧 In progress | [windows/](../windows/) | Same codebase. Build with `-Arch x64` / `-r win-x64`. Needs testing on an x64 PC and its own release (tag `v1.1.0-win-x64`). |
-| macOS on Apple silicon (M-series) | 📝 Planned | [macos/](../macos/) | Native app, built on HP's Mac mini (`fzmacmini`) over SSH. See [macos/README.md](../macos/README.md). |
+| macOS on Apple silicon (M-series) | ✅ Built and tested (not notarized) | [macos/](../macos/) | Native Swift menu-bar app with ONNX Runtime on the CPU (Core ML benchmarked, no gain). Built and tested on HP's Mac mini (M4) over SSH; capture tested in TextEdit, Safari, Chrome, Brave and Terminal. See [macos/README.md](../macos/README.md). |
 
 ## Shared across platforms
 

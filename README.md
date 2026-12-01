@@ -16,7 +16,7 @@ The voices run entirely on your own computer, so nothing is sent to the cloud.
 |---|---|
 | Windows 11 on ARM64 (Snapdragon X) | ✅ Available |
 | Windows x64 (Intel/AMD) | 🚧 In progress |
-| macOS on Apple silicon | 📝 Planned |
+| macOS on Apple silicon | ✅ Built and tested |
 
 Details are in [docs/platforms.md](docs/platforms.md).
 
@@ -34,7 +34,7 @@ Full instructions, building from source and tests are in [windows/README.md](win
 | Folder | Contents |
 |---|---|
 | [windows/](windows/) | The Windows app: C# .NET 8, one codebase for arm64 and x64, plus its installer and tests |
-| [macos/](macos/) | The macOS app (planned) |
+| [macos/](macos/) | The macOS app (Swift menu-bar app) |
 | [shared/](shared/) | Data every platform uses: model URLs and checksums, test texts, Kokoro tokenizer reference data |
 | [bench/](bench/) | NPU vs CPU benchmark (the NPU didn't help; see [RESULTS.md](bench/RESULTS.md)) |
 | [docs/](docs/) | [Architecture and lessons learned](docs/architecture.md), [platform status](docs/platforms.md), [releasing](docs/releasing.md) |
