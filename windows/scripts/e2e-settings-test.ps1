@@ -5,7 +5,10 @@
   new hotkey works in Notepad immediately (no restart) and the old one is released.
   Backs up and restores %APPDATA%\ReadAloud\settings.json. Plays a few seconds of audio.
 #>
-param([string]$Exe = (Join-Path $PSScriptRoot "..\src\ReadAloud\bin\Release\net8.0-windows\win-arm64\ReadAloud.exe"))
+param(
+    [ValidateSet("arm64", "x64")][string]$Arch = "arm64",   # which dev build to test; or pass -Exe
+    [string]$Exe = (Join-Path $PSScriptRoot "..\src\ReadAloud\bin\Release\net8.0-windows\win-$Arch\ReadAloud.exe")
+)
 $ErrorActionPreference = "Stop"
 if (-not $env:DOTNET_ROOT -and (Test-Path "$env:LOCALAPPDATA\Microsoft\dotnet\dotnet.exe")) { $env:DOTNET_ROOT = "$env:LOCALAPPDATA\Microsoft\dotnet" }
 Add-Type -AssemblyName System.Windows.Forms, UIAutomationClient, UIAutomationTypes

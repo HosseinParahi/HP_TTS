@@ -5,7 +5,10 @@
   press it again, confirm it stopped. Uses the app log in %APPDATA%\ReadAloud.
   Plays audio through the speakers for a few seconds.
 #>
-param([string]$Exe = (Join-Path $PSScriptRoot "..\src\ReadAloud\bin\Release\net8.0-windows\win-arm64\ReadAloud.exe"))
+param(
+    [ValidateSet("arm64", "x64")][string]$Arch = "arm64",   # which dev build to test; or pass -Exe
+    [string]$Exe = (Join-Path $PSScriptRoot "..\src\ReadAloud\bin\Release\net8.0-windows\win-$Arch\ReadAloud.exe")
+)
 $ErrorActionPreference = "Stop"
 if (-not $env:DOTNET_ROOT -and (Test-Path "$env:LOCALAPPDATA\Microsoft\dotnet\dotnet.exe")) { $env:DOTNET_ROOT = "$env:LOCALAPPDATA\Microsoft\dotnet" }
 
